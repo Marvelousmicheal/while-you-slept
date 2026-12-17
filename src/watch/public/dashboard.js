@@ -1,6 +1,5 @@
 // The Night Shift dashboard: renders the state and log the watch server pushes over Server-Sent Events.
 
-const STAGES = ["scouting", "auditing", "fixing", "verifying", "done"];
 const ISSUE_COLUMNS = [
   ["found", "Found"],
   ["assigned", "Assigned"],
@@ -10,13 +9,12 @@ const ISSUE_COLUMNS = [
   ["needs_human", "Needs a human"],
 ];
 const COLUMN_LABELS = new Map(ISSUE_COLUMNS);
-const LIVE_WINDOW_MS = 60_000;
+const STATUS_LABELS = { live: "Live", idle: "Idle", finished: "Finished" };
 const ANNOUNCE_EVERY_MS = 15_000;
 const MAX_LOG_ROWS = 300;
 
 const app = {
   view: null,
-  logUpdatedAt: null,
   columns: new Map(),
   cards: new Map(),
   galleryKey: "",
@@ -64,21 +62,15 @@ function renderHeader(view) {
   byId("report-link").textContent = view.reportAvailable ? "Morning report" : "Morning report (not written yet)";
 }
 
-function isLive() {
-  return app.logUpdatedAt !== null && Date.now() - Date.parse(app.logUpdatedAt) < LIVE_WINDOW_MS;
-}
-
 function tick() {
   const view = app.view;
   if (view?.startedAt) {
-    const end = view.endedAt ? Date.parse(view.endedAt) : Date.now();
+    const end = view.status === "finished" && view.finishedAt ? Date.parse(view.finishedAt) : Date.now();
     byId("run-time").textContent = formatDuration(end - Date.parse(view.startedAt));
   }
-  const status = byId("status");
-  const live = String(isLive());
-  if (status.dataset.live !== live) {
-    status.dataset.live = live;
-    byId("status-text").textContent = live === "true" ? "Live" : "Idle";
+  if (view) {
+    byId("status").dataset.live = String(view.status === "live");
+    byId("status-text").textContent = STATUS_LABELS[view.status];
   }
   flushAnnouncement();
 }
@@ -97,16 +89,14 @@ function flushAnnouncement() {
 
 // Target cards ---------------------------------------------------------------------------------------
 
-function stepList(stage) {
-  const current = STAGES.indexOf(stage);
-  const items = STAGES.map((name, i) => {
-    const done = i < current;
-    return el("li", { className: done ? "step-done" : null, "aria-current": i === current ? "step" : null }, [
+function stepList(steps) {
+  const items = steps.map(({ name, status }) =>
+    el("li", { className: `step-${status}`, "aria-current": status === "current" ? "step" : null }, [
       name,
-      done ? el("span", { className: "visually-hidden", text: " (done)" }) : "",
-    ]);
-  });
-  return el("ol", { className: "steps", "aria-label": `Stage: ${stage}` }, items);
+      el("span", { className: "visually-hidden", text: ` (${status === "pending" ? "not started" : status})` }),
+    ]),
+  );
+  return el("ol", { className: "steps", "aria-label": "Stages" }, items);
 }
 
 function checkFact(label, result) {
@@ -125,7 +115,7 @@ function targetCard(target, index) {
   const progressId = `target-${index}-progress`;
   return el("article", { className: "card", "aria-labelledby": headingId }, [
     el("h3", { id: headingId, text: target.name }),
-    stepList(target.stage),
+    stepList(target.steps),
     el("p", { className: "progress-label" }, [
       el("span", { id: progressId, text: "Pages audited" }),
       el("span", { text: `${target.pagesAudited} of ${target.pagesTotal}` }),
@@ -245,7 +235,6 @@ function logRow(entry) {
 function addLog(payload) {
   const list = byId("log");
   if (payload.reset) list.replaceChildren();
-  app.logUpdatedAt = payload.logUpdatedAt;
   for (const entry of payload.entries) {
     noteAgent(entry.agent);
     list.prepend(logRow(entry));

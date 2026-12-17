@@ -76,7 +76,7 @@ async function serveScreenshot(res: ServerResponse, screenshotsDir: string, rest
 }
 
 function openEvents(res: ServerResponse, { reader, hub }: WatchServerDeps): void {
-  const log = { reset: true, entries: reader.recent(), logUpdatedAt: reader.logUpdatedAt };
+  const log = { reset: true, entries: reader.recent() };
   hub.add(res, [hub.message("state", reader.view()), hub.message("log", log)]);
 }
 

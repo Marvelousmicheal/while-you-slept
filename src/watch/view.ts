@@ -8,10 +8,28 @@ import {
   type TargetRecord,
   type TargetStage,
 } from "../ledger/schema.js";
+import { reached } from "../ledger/transitions.js";
 
 /** The steps a target card shows; `fixing` and `verifying` come from its issues. */
-export const DISPLAY_STAGES = ["scouting", "auditing", "fixing", "verifying", "done"] as const;
-export type DisplayStage = (typeof DISPLAY_STAGES)[number] | "pending";
+export const DISPLAY_STEPS = ["scouting", "auditing", "fixing", "verifying", "done"] as const;
+export type DisplayStep = (typeof DISPLAY_STEPS)[number];
+/** `skipped` is a step that never ran although the target moved past it (nothing to fix, for example). */
+export type StepStatus = "done" | "current" | "skipped" | "pending";
+
+export interface TargetStep {
+  name: DisplayStep;
+  status: StepStatus;
+}
+
+/** Live: the log changed in the last minute. Finished: the run ended. Idle: neither. */
+export type RunStatus = "live" | "idle" | "finished";
+export const LIVE_WINDOW_MS = 60_000;
+
+/** What the reader knows besides the ledger: when the log last changed, and the time now. */
+export interface Activity {
+  logUpdatedAt: string | null;
+  now: number;
+}
 
 export interface ScreenshotView {
   url: string;
@@ -20,7 +38,8 @@ export interface ScreenshotView {
 
 export interface TargetView {
   name: string;
-  stage: DisplayStage;
+  stage: TargetStage;
+  steps: TargetStep[];
   pagesAudited: number;
   pagesTotal: number;
   a11yAverage: number | null;
@@ -55,6 +74,9 @@ export interface DashboardView {
   runId: string;
   startedAt: string | null;
   endedAt: string | null;
+  status: RunStatus;
+  /** When the run finished: the ledger's end, else the last target's finish. */
+  finishedAt: string | null;
   resumes: number;
   summary: Summary;
   targets: TargetView[];
@@ -78,12 +100,49 @@ export function parseLedgerText(text: string): Ledger | undefined {
   }
 }
 
-export function displayStage(stage: TargetStage, issues: readonly Issue[]): DisplayStage {
-  if (stage === "done") return "done";
-  if (issues.some((issue) => issue.state === "verifying")) return "verifying";
-  if (issues.some((issue) => issue.state === "assigned" || issue.state === "fixing")) return "fixing";
-  if (stage === "auditing" || stage === "audited") return "auditing";
-  return stage === "pending" ? "pending" : "scouting";
+function ledgerStep(record: TargetRecord, running: TargetStage, finished: TargetStage): StepStatus {
+  if (record.stage === running) return "current";
+  return reached(record, finished) ? "done" : "pending";
+}
+
+/** A step driven by issue states: current while an issue is in it, done once one went through it. */
+function issueStep(issues: readonly Issue[], active: readonly IssueState[], ran: IssueState, targetDone: boolean): StepStatus {
+  if (issues.some((issue) => active.includes(issue.state))) return "current";
+  if (issues.some((issue) => issue.history.some((h) => h.state === ran))) return "done";
+  return targetDone ? "skipped" : "pending";
+}
+
+/** Each step's status; a step that never ran is never shown as done. */
+export function targetSteps(record: TargetRecord, issues: readonly Issue[]): TargetStep[] {
+  const targetDone = record.stage === "done";
+  const statuses: Record<DisplayStep, StepStatus> = {
+    scouting: ledgerStep(record, "scouting", "scouted"),
+    auditing: ledgerStep(record, "auditing", "audited"),
+    fixing: issueStep(issues, ["assigned", "fixing"], "fixing", targetDone),
+    verifying: issueStep(issues, ["verifying"], "verifying", targetDone),
+    done: targetDone ? "done" : "pending",
+  };
+  return DISPLAY_STEPS.map((name) => ({ name, status: statuses[name] }));
+}
+
+function latest(times: readonly (string | null)[]): string | null {
+  const known = times.filter((t): t is string => t !== null).sort((a, b) => a.localeCompare(b));
+  return known.at(-1) ?? null;
+}
+
+/**
+ * Finished when the ledger has an end time, or when every target is done and the log went quiet;
+ * live while the log changed in the last minute; idle otherwise.
+ */
+export function runStatus(ledger: Ledger | undefined, activity: Activity): { status: RunStatus; finishedAt: string | null } {
+  if (ledger?.endedAt) return { status: "finished", finishedAt: ledger.endedAt };
+  const { logUpdatedAt, now } = activity;
+  if (logUpdatedAt !== null && now - Date.parse(logUpdatedAt) < LIVE_WINDOW_MS) return { status: "live", finishedAt: null };
+  const records = Object.values(ledger?.targets ?? {});
+  if (records.length > 0 && records.every((r) => r.stage === "done")) {
+    return { status: "finished", finishedAt: latest(records.map((r) => r.finishedAt)) ?? logUpdatedAt };
+  }
+  return { status: "idle", finishedAt: null };
 }
 
 /** Rounded mean of the known values; null when there are none. */
@@ -103,7 +162,8 @@ function screenshotViews(record: TargetRecord, files: readonly string[]): Screen
 function targetView(record: TargetRecord, issues: readonly Issue[], files: readonly string[]): TargetView {
   return {
     name: record.name,
-    stage: displayStage(record.stage, issues.filter((issue) => issue.target === record.name)),
+    stage: record.stage,
+    steps: targetSteps(record, issues.filter((issue) => issue.target === record.name)),
     pagesAudited: record.pages.filter((p) => p.audited).length,
     pagesTotal: record.pages.length,
     a11yAverage: average(record.pages.map((p) => p.a11yScore)),
@@ -140,7 +200,7 @@ function summarize(targets: readonly TargetView[], issues: readonly Issue[]): Su
 }
 
 /** Builds what the page shows from the last good ledger; an empty view until the ledger first reads. */
-export function buildView(runId: string, ledger: Ledger | undefined, files: RunFiles): DashboardView {
+export function buildView(runId: string, ledger: Ledger | undefined, files: RunFiles, activity: Activity): DashboardView {
   const issues = ledger?.issues ?? [];
   const targets = Object.values(ledger?.targets ?? {}).map((record) =>
     targetView(record, issues, files.screenshots[record.name] ?? []),
@@ -149,6 +209,7 @@ export function buildView(runId: string, ledger: Ledger | undefined, files: RunF
     runId,
     startedAt: ledger?.startedAt ?? null,
     endedAt: ledger?.endedAt ?? null,
+    ...runStatus(ledger, activity),
     resumes: ledger?.resumes.length ?? 0,
     summary: summarize(targets, issues),
     targets,

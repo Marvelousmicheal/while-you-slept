@@ -57,7 +57,7 @@ export function createPublisher(reader: RunReader, hub: SseHub): () => Promise<v
     const state = JSON.stringify(view);
     if (state !== lastState) hub.broadcast("state", view);
     lastState = state;
-    if (entries.length > 0) hub.broadcast("log", { reset: false, entries, logUpdatedAt: reader.logUpdatedAt });
+    if (entries.length > 0) hub.broadcast("log", { reset: false, entries });
   };
   return () => {
     if (waiting) return queued;

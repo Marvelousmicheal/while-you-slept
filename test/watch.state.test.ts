@@ -7,11 +7,13 @@ import { emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
 import { runPaths } from "../src/run/runDir.js";
 import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText } from "../src/watch/logEntries.js";
 import { RunReader } from "../src/watch/reader.js";
-import { average, buildView, displayStage, parseLedgerText } from "../src/watch/view.js";
+import { average, buildView, parseLedgerText, runStatus, targetSteps } from "../src/watch/view.js";
 import { candidate, page, tempDir } from "./helpers.js";
 
 const NOW = "2026-12-17T22:00:00.000Z";
 const NO_FILES = { screenshots: {}, reportAvailable: false };
+const QUIET = { logUpdatedAt: null, now: Date.parse(NOW) };
+const statuses = (steps: { status: string }[]) => steps.map((s) => s.status);
 
 function sampleLedger(): Ledger {
   const ledger = newLedger("2026-12-17", NOW);
@@ -76,7 +78,7 @@ describe("log lines", () => {
 
 describe("dashboard view", () => {
   it("summarizes targets, scores, checks, issues and screenshots", () => {
-    const view = buildView("2026-12-17", sampleLedger(), { screenshots: { site: ["index.png", "blog.png"] }, reportAvailable: true });
+    const view = buildView("2026-12-17", sampleLedger(), { screenshots: { site: ["index.png", "blog.png"] }, reportAvailable: true }, QUIET);
     expect(view.summary).toEqual({ sites: 1, pagesAudited: 2, pagesTotal: 3, issues: 2, prsOpened: 1, needsHuman: 0 });
     expect(view.targets[0]).toMatchObject({
       name: "site",
@@ -98,19 +100,43 @@ describe("dashboard view", () => {
   });
 
   it("is empty but valid before the ledger exists", () => {
-    const view = buildView("2026-12-17", undefined, NO_FILES);
-    expect(view).toMatchObject({ runId: "2026-12-17", startedAt: null, targets: [], issues: [] });
+    const view = buildView("2026-12-17", undefined, NO_FILES, QUIET);
+    expect(view).toMatchObject({ runId: "2026-12-17", startedAt: null, status: "idle", targets: [], issues: [] });
     expect(view.summary.sites).toBe(0);
   });
 
-  it("derives the stage shown from the target stage and its issues", () => {
-    const issues = sampleLedger().issues;
-    expect(displayStage("pending", [])).toBe("pending");
-    expect(displayStage("scouted", [])).toBe("scouting");
-    expect(displayStage("audited", issues)).toBe("auditing");
-    expect(displayStage("audited", [{ ...issues[0]!, state: "fixing" }])).toBe("fixing");
-    expect(displayStage("audited", [{ ...issues[0]!, state: "verifying" }])).toBe("verifying");
-    expect(displayStage("done", [{ ...issues[0]!, state: "verifying" }])).toBe("done");
+  it("shows each step as done, current, skipped or pending", () => {
+    const ledger = sampleLedger();
+    const record = ledger.targets.site!;
+    const issue = ledger.issues[0]!;
+    expect(statuses(targetSteps({ ...record, stage: "pending" }, []))).toEqual(["pending", "pending", "pending", "pending", "pending"]);
+    expect(statuses(targetSteps({ ...record, stage: "scouted" }, []))).toEqual(["done", "pending", "pending", "pending", "pending"]);
+    expect(statuses(targetSteps(record, [issue]))).toEqual(["done", "current", "pending", "pending", "pending"]);
+    const fixing = { ...issue, state: "fixing" as const, history: [...issue.history, { state: "fixing" as const, at: NOW }] };
+    expect(statuses(targetSteps({ ...record, stage: "audited" }, [fixing]))).toEqual(["done", "done", "current", "pending", "pending"]);
+  });
+
+  it("marks steps that never ran as skipped, not done, once the target is done", () => {
+    const ledger = sampleLedger();
+    const done = { ...ledger.targets.site!, stage: "done" as const };
+    expect(statuses(targetSteps(done, ledger.issues))).toEqual(["done", "done", "skipped", "skipped", "done"]);
+    const fixed = { ...ledger.issues[0]!, state: "pr_opened" as const, history: ["assigned", "fixing", "verifying", "pr_opened"].map((state) => ({ state: state as "fixing", at: NOW })) };
+    expect(statuses(targetSteps(done, [fixed]))).toEqual(["done", "done", "done", "done", "done"]);
+  });
+
+  it("reports live, idle and finished", () => {
+    const ledger = sampleLedger();
+    const now = Date.parse(NOW);
+    const justNow = new Date(now - 5_000).toISOString();
+    const longAgo = new Date(now - 120_000).toISOString();
+    expect(runStatus(ledger, { logUpdatedAt: justNow, now })).toEqual({ status: "live", finishedAt: null });
+    expect(runStatus(ledger, { logUpdatedAt: longAgo, now })).toEqual({ status: "idle", finishedAt: null });
+    expect(runStatus({ ...ledger, endedAt: longAgo }, { logUpdatedAt: justNow, now })).toEqual({ status: "finished", finishedAt: longAgo });
+    const doneTarget = { ...ledger.targets.site!, stage: "done" as const, finishedAt: "2026-12-17T21:58:00.000Z" };
+    const allDone = { ...ledger, targets: { site: doneTarget } };
+    expect(runStatus(allDone, { logUpdatedAt: longAgo, now })).toEqual({ status: "finished", finishedAt: "2026-12-17T21:58:00.000Z" });
+    expect(runStatus(allDone, { logUpdatedAt: justNow, now }).status).toBe("live");
+    expect(runStatus(undefined, QUIET).status).toBe("idle");
   });
 
   it("averages only known scores", () => {

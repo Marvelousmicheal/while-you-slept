@@ -75,8 +75,8 @@ export class RunReader {
     return entries;
   }
 
-  view(): DashboardView {
-    return buildView(this.paths.runId, this.ledger, this.files);
+  view(now: number = Date.now()): DashboardView {
+    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt: this.logUpdatedAt, now });
   }
 
   /** The newest log lines kept in memory, oldest first. */
