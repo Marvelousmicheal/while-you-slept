@@ -1,0 +1,110 @@
+import { IMPACTS, type Issue, type Ledger, type TargetRecord } from "../../ledger/schema.js";
+import { formatDuration } from "../../util/time.js";
+
+const IMPACT_ORDER = [...IMPACTS].reverse();
+
+function cell(text: string): string {
+  return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+}
+
+function average(values: readonly (number | null)[]): string {
+  const nums = values.filter((v): v is number => v !== null);
+  return nums.length === 0 ? "n/a" : String(Math.round(nums.reduce((a, b) => a + b, 0) / nums.length));
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function byImpactThenRule(a: Issue, b: Issue): number {
+  return IMPACT_ORDER.indexOf(a.impact) - IMPACT_ORDER.indexOf(b.impact) || a.rule.localeCompare(b.rule);
+}
+
+function pagesCell(pages: readonly string[]): string {
+  const shown = pages.slice(0, 3).map((p) => `\`${p}\``).join(", ");
+  return pages.length > 3 ? `${shown} +${pages.length - 3}` : shown;
+}
+
+function issueTable(issues: readonly Issue[]): string[] {
+  if (issues.length === 0) return ["No issues found."];
+  const rules = new Map<string, Issue[]>();
+  for (const issue of [...issues].sort(byImpactThenRule)) rules.set(issue.rule, [...(rules.get(issue.rule) ?? []), issue]);
+  const lines = ["| Impact | Kind | Rule | Issues | Pages | Example | Likely source |", "|---|---|---|---|---|---|---|"];
+  for (const [rule, group] of rules) {
+    const first = group[0];
+    if (!first) continue;
+    const pages = [...new Set(group.flatMap((i) => i.pages))];
+    const source = first.sourceFile ? `\`${first.sourceFile.path}\` (${first.sourceFile.confidence})` : "unknown";
+    const ruleCell = first.helpUrl ? `[${rule}](${first.helpUrl})` : rule;
+    const example = first.kind === "seo" ? cell(first.message) : `\`${cell(first.selector)}\``;
+    lines.push(`| ${first.impact} | ${first.kind} | ${ruleCell} | ${group.length} | ${pagesCell(pages)} | ${example} | ${source} |`);
+  }
+  return lines;
+}
+
+function siteChecks(record: TargetRecord): string[] {
+  const lines: string[] = [];
+  for (const [name, result] of [["robots.txt", record.siteChecks.robots], ["sitemap.xml", record.siteChecks.sitemap]] as const) {
+    if (!result) lines.push(`- ${name}: not checked`);
+    else if (result.ok) lines.push(`- ${name}: ok`);
+    else lines.push(`- ${name}: ${result.problems.map(cell).join("; ")}`);
+  }
+  return lines;
+}
+
+function targetSection(record: TargetRecord, issues: readonly Issue[]): string[] {
+  const audited = record.pages.filter((p) => p.audited && !p.error);
+  const failed = record.pages.filter((p) => p.error);
+  const lines = [
+    `## ${record.name}`,
+    "",
+    `Stage: ${record.stage}. Pages audited: ${audited.length} of ${record.pages.length}${failed.length ? ` (${failed.length} failed to load)` : ""}.`,
+    `Average scores: accessibility ${average(audited.map((p) => p.a11yScore))}, SEO ${average(audited.map((p) => p.seoScore))} (100 minus weighted failing rules).`,
+    "",
+    "### Site files",
+    "",
+    ...siteChecks(record),
+    "",
+    `### Issues found (${issues.length})`,
+    "",
+    ...issueTable(issues),
+    "",
+  ];
+  if (failed.length > 0) lines.push("### Pages that failed", "", ...failed.map((p) => `- \`${p.path}\`: ${cell(p.error ?? "")}`), "");
+  const shots = audited.filter((p) => p.screenshot);
+  if (shots.length > 0) lines.push("### Screenshots", "", ...shots.map((p) => `- [\`${p.path}\`](${p.screenshot})`), "");
+  return lines;
+}
+
+function stateSection(title: string, issues: readonly Issue[], line: (issue: Issue) => string): string[] {
+  return [`## ${title}`, "", ...(issues.length === 0 ? ["None yet."] : issues.map(line)), ""];
+}
+
+/** The morning report, built from the ledger alone. */
+export function renderReport(ledger: Ledger, order: readonly string[], generatedAt: string): string {
+  const names = [...order.filter((n) => ledger.targets[n]), ...Object.keys(ledger.targets).filter((n) => !order.includes(n))];
+  const records = names.map((n) => ledger.targets[n]).filter((r): r is TargetRecord => r !== undefined);
+  const pages = records.reduce((sum, r) => sum + r.pages.filter((p) => p.audited && !p.error).length, 0);
+  const a11y = ledger.issues.filter((i) => i.kind === "a11y").length;
+  const prs = ledger.issues.filter((i) => i.state === "pr_opened");
+  const human = ledger.issues.filter((i) => i.state === "needs_human");
+  const end = ledger.endedAt ?? generatedAt;
+  const lines = [
+    `# Morning report: ${ledger.runId}`,
+    "",
+    "Good morning. Here is what happened while you were asleep.",
+    "",
+    `**${plural(pages, "page")} audited on ${plural(records.length, "site")}: ${plural(ledger.issues.length, "issue")} found (${a11y} accessibility, ${ledger.issues.length - a11y} SEO), ${plural(prs.length, "pull request")} opened, ${human.length} need a human.**`,
+    "",
+    `- Started: ${ledger.startedAt}`,
+    `- ${ledger.endedAt ? "Ended" : "Report written"}: ${end}`,
+    `- Duration: ${formatDuration(Date.parse(end) - Date.parse(ledger.startedAt))}`,
+    `- Resumes: ${ledger.resumes.length === 0 ? "none" : ledger.resumes.length}`,
+    ...ledger.resumes.map((r) => `  - ${r.at}: ${r.message}`),
+    "",
+  ];
+  for (const record of records) lines.push(...targetSection(record, ledger.issues.filter((i) => i.target === record.name)));
+  lines.push(...stateSection("Fixes opened as pull requests", prs, (i) => `- ${i.rule} on ${i.target}: ${i.prUrl ?? ""}`));
+  lines.push(...stateSection("Needs a human", human, (i) => `- ${i.rule} on ${i.target}: ${i.reason ?? ""}`));
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
+}
