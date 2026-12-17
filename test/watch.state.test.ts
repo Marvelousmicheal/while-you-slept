@@ -5,9 +5,10 @@ import type { Ledger } from "../src/ledger/schema.js";
 import { newLedger } from "../src/ledger/store.js";
 import { emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
 import { runPaths } from "../src/run/runDir.js";
-import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText } from "../src/watch/logEntries.js";
+import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText, timelineMarker } from "../src/watch/logEntries.js";
+import { ruleTitle } from "../src/watch/ruleTitles.js";
 import { RunReader } from "../src/watch/reader.js";
-import { average, buildView, parseLedgerText, runStatus, targetSteps } from "../src/watch/view.js";
+import { average, buildTimeline, buildView, parseLedgerText, runStatus, targetSteps } from "../src/watch/view.js";
 import { candidate, page, tempDir } from "./helpers.js";
 
 const NOW = "2026-12-17T22:00:00.000Z";
@@ -79,9 +80,10 @@ describe("log lines", () => {
 describe("dashboard view", () => {
   it("summarizes targets, scores, checks, issues and screenshots", () => {
     const view = buildView("2026-12-17", sampleLedger(), { screenshots: { site: ["index.png", "blog.png"] }, reportAvailable: true }, QUIET);
-    expect(view.summary).toEqual({ sites: 1, pagesAudited: 2, pagesTotal: 3, issues: 2, prsOpened: 1, needsHuman: 0 });
+    expect(view.summary).toEqual({ sites: 1, pagesAudited: 2, pagesTotal: 3, issues: 2, fixed: 0, prsOpened: 1, needsHuman: 0 });
     expect(view.targets[0]).toMatchObject({
       name: "site",
+      url: "http://localhost:1",
       stage: "auditing",
       a11yAverage: 86,
       seoAverage: 80,
@@ -92,9 +94,9 @@ describe("dashboard view", () => {
         { url: "/screenshots/site/blog.png", label: "blog.png" },
       ],
     });
-    expect(view.issues.map((i) => [i.rule, i.state, i.pageCount, i.prUrl])).toEqual([
-      ["image-alt", "found", 2, null],
-      ["seo-title", "pr_opened", 1, "https://github.com/o/r/pull/1"],
+    expect(view.issues.map((i) => [i.rule, i.title, i.state, i.pageCount, i.prUrl])).toEqual([
+      ["image-alt", "Images without alt text", "found", 2, null],
+      ["seo-title", "Title", "pr_opened", 1, "https://github.com/o/r/pull/1"],
     ]);
     expect(view.reportAvailable).toBe(true);
   });
@@ -137,6 +139,47 @@ describe("dashboard view", () => {
     expect(runStatus(allDone, { logUpdatedAt: longAgo, now })).toEqual({ status: "finished", finishedAt: "2026-12-17T21:58:00.000Z" });
     expect(runStatus(allDone, { logUpdatedAt: justNow, now }).status).toBe("live");
     expect(runStatus(undefined, QUIET).status).toBe("idle");
+  });
+
+  it("counts issues with a fix written as fixed, unless they ended with a human", () => {
+    const ledger = sampleLedger();
+    const through = (states: string[]) => states.map((state) => ({ state: state as "verifying", at: NOW }));
+    ledger.issues[0]!.history = through(["found", "assigned", "fixing", "verifying"]);
+    ledger.issues[0]!.state = "verifying";
+    expect(buildView("r", ledger, NO_FILES, QUIET).summary.fixed).toBe(1);
+    ledger.issues[0]!.state = "needs_human";
+    expect(buildView("r", ledger, NO_FILES, QUIET).summary.fixed).toBe(0);
+  });
+
+  it("maps rule ids to plain titles", () => {
+    expect(ruleTitle("seo-title-duplicate")).toBe("Duplicate page titles");
+    expect(ruleTitle("color-contrast")).toBe("Low colour contrast");
+    expect(ruleTitle("seo-twitter-card-missing")).toBe("Twitter card missing");
+    expect(ruleTitle("some_new-rule")).toBe("Some new rule");
+    expect(ruleTitle("-")).toBe("-");
+  });
+
+  it("builds the night timeline from the ledger and the log, oldest first", () => {
+    const ledger = sampleLedger();
+    ledger.targets.site!.startedAt = "2026-12-17T22:00:01.000Z";
+    ledger.resumes.push({ at: "2026-12-17T23:00:00.000Z", message: "resumed at issue 1 of 2" });
+    const logMarkers = ["scout.done", "omega.handoff"].map((event) => timelineMarker(parseLogLine(logLine(event, { message: "scout finished" }))!)!);
+    const handoff = { ...logMarkers[1]!, at: "2026-12-17T22:30:00.000Z" };
+    const tooEarly = { ...logMarkers[0]!, at: "2026-12-17T21:00:00.000Z" };
+    expect(buildTimeline(ledger, [logMarkers[0]!, handoff, tooEarly]).map((m) => [m.kind, m.target, m.label])).toEqual([
+      ["stage", "site", "Scouted"],
+      ["stage", "site", "Started"],
+      ["handoff", "site", "Handoff: scout finished"],
+      ["resume", null, "Resumed: resumed at issue 1 of 2"],
+    ]);
+    expect(buildTimeline(undefined, logMarkers)).toEqual([]);
+  });
+
+  it("turns only stage events and role handoffs into timeline markers", () => {
+    const marker = (event: string, message: string) => timelineMarker(parseLogLine(logLine(event, { message }))!);
+    expect(marker("audit.done", "2 a11y")?.label).toBe("Audited");
+    expect(marker("omega.handoff", "input finished")).toBeUndefined();
+    expect(marker("page.audited", "1/3")).toBeUndefined();
   });
 
   it("averages only known scores", () => {

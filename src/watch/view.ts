@@ -9,6 +9,8 @@ import {
   type TargetStage,
 } from "../ledger/schema.js";
 import { reached } from "../ledger/transitions.js";
+import type { TimelineMarker } from "./logEntries.js";
+import { ruleTitle } from "./ruleTitles.js";
 
 /** The steps a target card shows; `fixing` and `verifying` come from its issues. */
 export const DISPLAY_STEPS = ["scouting", "auditing", "fixing", "verifying", "done"] as const;
@@ -29,6 +31,8 @@ export const LIVE_WINDOW_MS = 60_000;
 export interface Activity {
   logUpdatedAt: string | null;
   now: number;
+  /** Stage changes and handoffs found in the log. */
+  logMarkers?: readonly TimelineMarker[];
 }
 
 export interface ScreenshotView {
@@ -38,6 +42,8 @@ export interface ScreenshotView {
 
 export interface TargetView {
   name: string;
+  /** Where the crew serves the site, from the first page's URL. */
+  url: string | null;
   stage: TargetStage;
   steps: TargetStep[];
   pagesAudited: number;
@@ -54,6 +60,7 @@ export interface IssueView {
   target: string;
   kind: Issue["kind"];
   rule: string;
+  title: string;
   impact: Impact;
   state: IssueState;
   pageCount: number;
@@ -66,6 +73,8 @@ export interface Summary {
   pagesAudited: number;
   pagesTotal: number;
   issues: number;
+  /** Issues with a fix written (it reached verifying) that did not end with a human. */
+  fixed: number;
   prsOpened: number;
   needsHuman: number;
 }
@@ -81,6 +90,8 @@ export interface DashboardView {
   summary: Summary;
   targets: TargetView[];
   issues: IssueView[];
+  /** Oldest first. */
+  timeline: TimelineMarker[];
   reportAvailable: boolean;
 }
 
@@ -159,9 +170,15 @@ function screenshotViews(record: TargetRecord, files: readonly string[]): Screen
   });
 }
 
+function originOf(url: string | undefined): string | null {
+  if (!url || !URL.canParse(url)) return null;
+  return new URL(url).origin;
+}
+
 function targetView(record: TargetRecord, issues: readonly Issue[], files: readonly string[]): TargetView {
   return {
     name: record.name,
+    url: originOf(record.pages[0]?.url),
     stage: record.stage,
     steps: targetSteps(record, issues.filter((issue) => issue.target === record.name)),
     pagesAudited: record.pages.filter((p) => p.audited).length,
@@ -180,6 +197,7 @@ function issueView(issue: Issue): IssueView {
     target: issue.target,
     kind: issue.kind,
     rule: issue.rule,
+    title: ruleTitle(issue.rule),
     impact: issue.impact,
     state: issue.state,
     pageCount: issue.pages.length,
@@ -194,9 +212,28 @@ function summarize(targets: readonly TargetView[], issues: readonly Issue[]): Su
     pagesAudited: targets.reduce((sum, t) => sum + t.pagesAudited, 0),
     pagesTotal: targets.reduce((sum, t) => sum + t.pagesTotal, 0),
     issues: issues.length,
+    fixed: issues.filter((i) => i.state !== "needs_human" && i.history.some((h) => h.state === "verifying")).length,
     prsOpened: issues.filter((issue) => issue.state === "pr_opened").length,
     needsHuman: issues.filter((issue) => issue.state === "needs_human").length,
   };
+}
+
+/** Ledger-side timeline markers: each target's start and finish, and each crew resume. */
+function ledgerMarkers(ledger: Ledger): TimelineMarker[] {
+  const markers: TimelineMarker[] = ledger.resumes.map((r) => ({ at: r.at, kind: "resume", target: null, label: `Resumed: ${r.message}` }));
+  for (const record of Object.values(ledger.targets)) {
+    if (record.startedAt) markers.push({ at: record.startedAt, kind: "stage", target: record.name, label: "Started" });
+    if (record.finishedAt) markers.push({ at: record.finishedAt, kind: "stage", target: record.name, label: "Done" });
+  }
+  return markers;
+}
+
+/** All timeline markers within the run, oldest first. */
+export function buildTimeline(ledger: Ledger | undefined, logMarkers: readonly TimelineMarker[]): TimelineMarker[] {
+  if (!ledger) return [];
+  return [...ledgerMarkers(ledger), ...logMarkers]
+    .filter((m) => m.at >= ledger.startedAt)
+    .sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /** Builds what the page shows from the last good ledger; an empty view until the ledger first reads. */
@@ -214,6 +251,7 @@ export function buildView(runId: string, ledger: Ledger | undefined, files: RunF
     summary: summarize(targets, issues),
     targets,
     issues: issues.map(issueView),
+    timeline: buildTimeline(ledger, activity.logMarkers ?? []),
     reportAvailable: files.reportAvailable,
   };
 }

@@ -12,6 +12,23 @@ export interface LogEntry {
   highlight: LogHighlight;
 }
 
+/** A point on the night timeline: a target stage change, a crew resume or an Omega handoff. */
+export interface TimelineMarker {
+  at: string;
+  kind: "stage" | "resume" | "handoff";
+  target: string | null;
+  label: string;
+}
+
+/** Log events that mark a target stage change; start, finish and resumes come from the ledger. */
+const STAGE_EVENTS: Readonly<Record<string, string>> = {
+  "scout.done": "Scouted",
+  "audit.done": "Audited",
+  "target.failed": "Failed",
+};
+/** Omega's own input and output nodes are not role handoffs. */
+const NOT_HANDOFFS = new Set(["input finished", "output finished"]);
+
 /** Long messages (stack traces, browser logs) are cut to keep the page light. */
 export const MAX_MESSAGE_LENGTH = 400;
 
@@ -55,6 +72,14 @@ export function parseLogLine(line: string): LogEntry | undefined {
     message: shorten(text(record.message) ?? ""),
     highlight: highlightOf(event),
   };
+}
+
+/** The timeline marker a log entry stands for, if any. */
+export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
+  const stage = STAGE_EVENTS[entry.event];
+  if (stage) return { at: entry.ts, kind: "stage", target: entry.target, label: stage };
+  if (entry.highlight !== "handoff" || NOT_HANDOFFS.has(entry.message)) return undefined;
+  return { at: entry.ts, kind: "handoff", target: entry.target, label: `Handoff: ${entry.message}` };
 }
 
 /** Parses newline-separated log text, skipping blank and unreadable lines. */

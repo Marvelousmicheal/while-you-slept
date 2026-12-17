@@ -2,12 +2,14 @@ import { open, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Ledger } from "../ledger/schema.js";
 import type { RunPaths } from "../run/runDir.js";
-import { completeLines, parseLogText, type LogEntry } from "./logEntries.js";
+import { completeLines, parseLogText, timelineMarker, type LogEntry, type TimelineMarker } from "./logEntries.js";
 import { isImageFile } from "./safePath.js";
 import { buildView, parseLedgerText, type DashboardView, type RunFiles } from "./view.js";
 
 /** The most log bytes read in one pass, so a huge backlog is read in steps. */
 const MAX_LOG_READ = 4 * 1024 * 1024;
+/** Timeline markers kept from the whole log (the newest win). */
+const MAX_MARKERS = 500;
 
 async function statOf(path: string): Promise<{ size: number; mtimeMs: number } | undefined> {
   try {
@@ -60,6 +62,7 @@ export class RunReader {
   private logOffset = 0;
   private files: RunFiles = { screenshots: {}, reportAvailable: false };
   private recentEntries: LogEntry[] = [];
+  private markers: TimelineMarker[] = [];
   /** When log.jsonl last changed, as an ISO time; null until it exists. */
   logUpdatedAt: string | null = null;
 
@@ -72,11 +75,13 @@ export class RunReader {
   async refresh(): Promise<LogEntry[]> {
     const [entries] = await Promise.all([this.readNewLogLines(), this.refreshLedger(), this.refreshFiles()]);
     this.recentEntries = [...this.recentEntries, ...entries].slice(-this.keepEntries);
+    const markers = entries.map(timelineMarker).filter((m): m is TimelineMarker => m !== undefined);
+    this.markers = [...this.markers, ...markers].slice(-MAX_MARKERS);
     return entries;
   }
 
   view(now: number = Date.now()): DashboardView {
-    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt: this.logUpdatedAt, now });
+    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt: this.logUpdatedAt, now, logMarkers: this.markers });
   }
 
   /** The newest log lines kept in memory, oldest first. */
@@ -98,7 +103,11 @@ export class RunReader {
     const info = await statOf(this.paths.log);
     if (!info) return [];
     this.logUpdatedAt = new Date(info.mtimeMs).toISOString();
-    if (info.size < this.logOffset) this.logOffset = 0;
+    if (info.size < this.logOffset) {
+      this.logOffset = 0;
+      this.recentEntries = [];
+      this.markers = [];
+    }
     if (info.size === this.logOffset) return [];
     const length = Math.min(info.size - this.logOffset, MAX_LOG_READ);
     try {
