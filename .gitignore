@@ -7,3 +7,6 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Target sites the crew works on (their own git repos)
+targets/

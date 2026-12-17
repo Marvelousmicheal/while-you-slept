@@ -32,13 +32,22 @@ found → assigned → fixing → verifying → pr_opened | needs_human
 - On restart the crew reads the ledger and picks up the first unfinished step. Finished issues are never redone.
 - The log records the resume, for example `resumed at issue 14 of 37, step: verifying`.
 
-## Target
+## Targets
 
-A fork of an open-source website or web app:
-- React, Next.js, Astro or Vite, so it builds and runs locally
-- builds in a few minutes
-- has real accessibility and SEO problems
-- analyzed by SonarQube Cloud on our fork
+Three forks of open-source sites, cloned into `targets/` (ignored by this repo's git). Each clone has `origin` (our fork) and `upstream` (the original). All three were built and served locally on 2026-12-17 on Node 26.
+
+| Site | Fork | Stack | Install | Build | Serve locally | Build time | Starting scores (a11y / SEO) |
+|---|---|---|---|---|---|---|---|
+| confs.tech | [Marvelousmicheal/confs.tech](https://github.com/Marvelousmicheal/confs.tech) | React (Create React App), npm | `npm ci` | `npm run build` | `BROWSER=none PORT=4101 npm start` | ~10 s | 93 / 100 on `/javascript` |
+| theSVG | [Marvelousmicheal/thesvg](https://github.com/Marvelousmicheal/thesvg) | Next.js static export, pnpm | `pnpm install --frozen-lockfile` | `pnpm run build` → `out/` | static server on `out/`, port 4102 (`next start` does not work with `output: "export"`) | ~1 min 40 s | 89 / 92 on `/icon/github` |
+| KanaDojo | [Marvelousmicheal/kana-dojo](https://github.com/Marvelousmicheal/kana-dojo) | Next.js, npm | `npm ci` | `npm run build` | `npx next start -p 4103` | ~15 s cached, ~1 min cold | 86 / 100 on `/kana` |
+
+What the crew should know:
+- **confs.tech** renders everything in the browser, so its raw HTML has the same title on every page, no meta description, canonical or Open Graph tags, and no `<h1>`. Lighthouse renders JavaScript and still scores SEO 100, so the crew's own raw-HTML SEO checks matter here.
+- **theSVG** has about 9,700 pages. Icon pages live at `/icon/<slug>`. Its titles end in a duplicated "| theSVG | theSVG", and `robots.txt` fails Lighthouse.
+- **KanaDojo** downloads many Google Fonts during the build. On a slow connection the first build can time out; a retry uses the cache. It builds without any `.env` values.
+- **KanaDojo and theSVG** ship their own `CLAUDE.md` / `AGENTS.md` files with instructions for AI agents. The crew's own prompts must take priority.
+- Run the builds with `NEXT_TELEMETRY_DISABLED=1`.
 
 ## Hackathon checklist
 
