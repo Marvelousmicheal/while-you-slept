@@ -5,6 +5,7 @@ import { ISSUE_STATES, IMPACTS, type Ledger } from "./ledger/schema.js";
 import { LedgerStore, readLedger } from "./ledger/store.js";
 import { listRunIds, runPaths } from "./run/runDir.js";
 import { runCrew } from "./run/orchestrator.js";
+import { DEFAULT_PORT, parsePort, startWatch } from "./watch/index.js";
 
 async function latestLedger(runsDir: string, runId?: string): Promise<{ ledger: Ledger; runId: string }> {
   const id = runId ?? listRunIds(runsDir)[0];
@@ -61,6 +62,16 @@ program
     const store = await LedgerStore.open(paths.ledger, runId, new Date().toISOString());
     await writeReport(store, config.targets.map((t) => t.name), paths.report);
     console.log(paths.report);
+  });
+
+program
+  .command("watch")
+  .description("Serve a live, read-only dashboard of a run on 127.0.0.1.")
+  .option("-p, --port <port>", "port to listen on", String(DEFAULT_PORT))
+  .option("-r, --run <id>", "a run id (YYYY-MM-DD) instead of the latest")
+  .action(async (options: { port: string; run?: string }) => {
+    const watch = await startWatch({ runsDir: loadConfig().runsDir, runId: options.run, port: parsePort(options.port) });
+    console.log(`Watching run ${watch.runId} at ${watch.url} (Ctrl+C to stop)`);
   });
 
 program.parseAsync().catch((error: unknown) => {
