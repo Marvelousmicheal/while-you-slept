@@ -21,4 +21,14 @@ export default tseslint.config(
   },
   { files: ["test/**/*.ts"], rules: { "max-lines-per-function": "off" } },
   { files: ["eslint.config.js"], ...tseslint.configs.disableTypeChecked },
+  {
+    // The watch dashboard's browser script: plain JavaScript, no build step.
+    files: ["src/watch/public/**/*.js"],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      sourceType: "module",
+      globals: { document: "readonly", EventSource: "readonly", setInterval: "readonly" },
+    },
+  },
 );

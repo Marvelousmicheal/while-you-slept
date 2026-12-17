@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Night Shift · While You Slept</title>
+    <link rel="stylesheet" href="/dashboard.css">
+    <script type="module" src="/dashboard.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the dashboard</a>
+
+    <header class="masthead">
+      <h1>While You Slept · Night Shift</h1>
+      <p class="run-meta">
+        <span>Run <strong id="run-date">loading…</strong></span>
+        <span>Running <time id="run-time">–</time></span>
+        <span id="status" class="status" data-live="false">
+          <span class="dot" aria-hidden="true"></span><span id="status-text">Idle</span>
+        </span>
+      </p>
+      <p id="summary" class="summary">Waiting for the ledger…</p>
+      <nav aria-label="Dashboard sections">
+        <ul class="section-links">
+          <li><a href="#targets-heading">Targets</a></li>
+          <li><a href="#board-heading">Issue board</a></li>
+          <li><a href="#activity-heading">Activity</a></li>
+          <li><a href="#gallery-heading">Screenshots</a></li>
+          <li><a id="report-link" href="/report">Morning report</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section aria-labelledby="targets-heading">
+        <h2 id="targets-heading">Targets</h2>
+        <div id="targets" class="cards"><p class="empty">No targets in the ledger yet.</p></div>
+      </section>
+
+      <section aria-labelledby="board-heading">
+        <h2 id="board-heading">Issue board</h2>
+        <div id="board" class="board"></div>
+      </section>
+
+      <section aria-labelledby="activity-heading">
+        <h2 id="activity-heading">Live activity</h2>
+        <div class="log-tools">
+          <label for="agent-filter">Show agent</label>
+          <select id="agent-filter">
+            <option value="">All agents</option>
+          </select>
+          <p class="legend">
+            <span class="tag tag-resume">Resume</span> crew restarts ·
+            <span class="tag tag-handoff">Handoff</span> Omega handoffs
+          </p>
+        </div>
+        <ol id="log" class="log" aria-label="Log, newest first"></ol>
+      </section>
+
+      <section aria-labelledby="gallery-heading">
+        <h2 id="gallery-heading">Screenshots</h2>
+        <div id="gallery"><p class="empty">No screenshots yet.</p></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Read-only view of <code>runs/<span id="footer-run">…</span>/</code>. <span id="connection">Connecting…</span></p>
+    </footer>
+
+    <div id="announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="viewer-bar">
+        <h2 id="viewer-title">Screenshot</h2>
+        <button type="button" id="viewer-close">Close</button>
+      </div>
+      <div id="viewer-body"></div>
+    </dialog>
+  </body>
+</html>
