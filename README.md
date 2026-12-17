@@ -18,6 +18,15 @@ Every step is saved, so if the run is stopped it resumes from the last saved ste
 
 See [docs/PLAN.md](docs/PLAN.md) for the full design.
 
+## Watch it live
+
+```sh
+pnpm crew watch                    # newest run in runs/, on http://127.0.0.1:4200/
+pnpm crew watch --port 4300 --run 2026-12-17
+```
+
+This starts a small read-only dashboard on 127.0.0.1. It shows the run's progress per target, an issue board whose cards move between states as the ledger changes, the live activity log (resumes and Omega handoffs highlighted), screenshots and a link to the morning report. Updates arrive over Server-Sent Events as `runs/<date>/ledger.json`, `log.jsonl` and `screenshots/` change. The dashboard never writes to the run folder, so you can leave it open while the crew works.
+
 ## Built with
 
 - [Tirion](https://www.tirioncode.com) by Sonar: main build tool
