@@ -28,11 +28,16 @@ export function runPaths(runsDir: string, runId: string): RunPaths {
 
 const RUN_ID = /^\d{4}-\d{2}-\d{2}$/;
 
+/** True for a run folder name such as `2026-12-17`. */
+export function isRunId(name: string): boolean {
+  return RUN_ID.test(name);
+}
+
 /** Run folders under `runsDir`, newest first. */
 export function listRunIds(runsDir: string): string[] {
   if (!existsSync(runsDir)) return [];
   return readdirSync(runsDir)
-    .filter((name) => RUN_ID.test(name) && existsSync(join(runsDir, name, "ledger.json")))
+    .filter((name) => isRunId(name) && existsSync(join(runsDir, name, "ledger.json")))
     .sort()
     .reverse();
 }
