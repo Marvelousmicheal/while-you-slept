@@ -32,18 +32,31 @@ found → assigned → fixing → verifying → pr_opened | needs_human
 - On restart the crew reads the ledger and picks up the first unfinished step. Finished issues are never redone.
 - The log records the resume, for example `resumed at issue 14 of 37, step: verifying`.
 
+## How the crew runs on Omega
+
+Each target gets one Omega durable workflow (`src/run/crewWorkflow.ts`, built with `defineWorkflow` from `@future-agi/omega-core` and run by `AgentWorkflowRunner`):
+
+```
+input → scout → auditor → reporter → output
+```
+
+- **Roles are Omega tools.** Scout, Auditor and Reporter are each registered as an Omega `tool` and run as a `toolStep`. Phase 1 needs no model, and Omega's `agentStep` drives an LLM agent, so the non-LLM roles use tool steps. The Fixer (phase 2) will be an LLM `agent` step in the same graph.
+- **Explicit handoffs.** Each step gets the previous role's output as its `handoff` argument (`{{nodes.scout.content}}`, `{{nodes.auditor.content}}`). The receiving role checks the handoff with a zod schema (right role, right target) before doing any work, and refuses it otherwise.
+- **Durable checkpoints.** The runner checkpoints after every superstep. The crew saves each checkpoint atomically to `runs/<date>/omega/<target>/checkpoint.json`, keeps a failed run's checkpoint separately in `checkpoint.failed.json`, and keeps Omega's tool journal in `journal.json`. On restart, `crew run` resumes the workflow from the last good checkpoint, so finished steps are not run again.
+- **The ledger stays the source of truth.** Every role reads the ledger first and skips work it already shows as done. For example, the Auditor audits only pages still marked `audited: false`. A step Omega replays after a crash in the middle of that step therefore repeats nothing.
+
 ## Targets
 
 Three forks of open-source sites, cloned into `targets/` (ignored by this repo's git). Each clone has `origin` (our fork) and `upstream` (the original). All three were built and served locally on 2026-12-17 on Node 26.
 
 | Site | Fork | Stack | Install | Build | Serve locally | Build time | Starting scores (a11y / SEO) |
 |---|---|---|---|---|---|---|---|
-| confs.tech | [Marvelousmicheal/confs.tech](https://github.com/Marvelousmicheal/confs.tech) | React (Create React App), npm | `npm ci` | `npm run build` | `BROWSER=none PORT=4101 npm start` | ~10 s | 93 / 100 on `/javascript` |
+| confs.tech | [Marvelousmicheal/confs.tech](https://github.com/Marvelousmicheal/confs.tech) | React (Create React App), npm | `npm ci` | `npm run build` → `build/` | static server on `build/` with SPA fallback to `index.html`, port 4101 (built by the crew itself; the CRA dev server's overlay would add axe noise) | ~10 s | 93 / 100 on `/javascript` |
 | theSVG | [Marvelousmicheal/thesvg](https://github.com/Marvelousmicheal/thesvg) | Next.js static export, pnpm | `pnpm install --frozen-lockfile` | `pnpm run build` → `out/` | static server on `out/`, port 4102 (`next start` does not work with `output: "export"`) | ~1 min 40 s | 89 / 92 on `/icon/github` |
 | KanaDojo | [Marvelousmicheal/kana-dojo](https://github.com/Marvelousmicheal/kana-dojo) | Next.js, npm | `npm ci` | `npm run build` | `npx next start -p 4103` | ~15 s cached, ~1 min cold | 86 / 100 on `/kana` |
 
 What the crew should know:
-- **confs.tech** renders everything in the browser, so its raw HTML has the same title on every page, no meta description, canonical or Open Graph tags, and no `<h1>`. Lighthouse renders JavaScript and still scores SEO 100, so the crew's own raw-HTML SEO checks matter here.
+- **confs.tech** renders everything in the browser, so its raw HTML has the same title (`confs.tech`) on every page, no canonical link, a relative `og:image`, and no `<h1>`. Its `robots.txt` has a stray `Allow: /` after the `Sitemap:` line. Lighthouse renders JavaScript and still scores SEO 100, so the crew's own raw-HTML SEO checks matter here.
 - **theSVG** has about 9,700 pages. Icon pages live at `/icon/<slug>`. Its titles end in a duplicated "| theSVG | theSVG", and `robots.txt` fails Lighthouse.
 - **KanaDojo** downloads many Google Fonts during the build. On a slow connection the first build can time out; a retry uses the cache. It builds without any `.env` values.
 - **KanaDojo and theSVG** ship their own `CLAUDE.md` / `AGENTS.md` files with instructions for AI agents. The crew's own prompts must take priority.
