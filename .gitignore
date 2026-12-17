@@ -1,4 +1,5 @@
 node_modules/
+.pnpm-store/
 dist/
 build/
 coverage/
@@ -10,3 +11,5 @@ coverage/
 
 # Target sites the crew works on (their own git repos)
 targets/
+# Crew run output (ledger, log, screenshots, reports)
+runs/

@@ -1,0 +1,43 @@
+{
+  "name": "while-you-slept",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An overnight crew of AI agents that audits, fixes and verifies accessibility and SEO issues.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "crew": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@future-agi/omega-core": "1.5.0",
+    "@future-agi/omega-memory": "1.5.0",
+    "@future-agi/omega-sdk": "1.5.0",
+    "cheerio": "1.2.0",
+    "commander": "15.1.0",
+    "dotenv": "18.0.10",
+    "fast-xml-parser": "5.12.1",
+    "playwright": "1.66.0",
+    "sirv": "3.0.2",
+    "tree-kill": "1.2.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}
