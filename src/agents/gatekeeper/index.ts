@@ -3,7 +3,7 @@ import { resolveFixScope } from "../../config/fixScope.js";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
 import type { SonarResult } from "../../ledger/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
-import { moveIssues } from "../../ledger/transitions.js";
+import { HELD_REASON, moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import type { FileRunner } from "../../util/runFile.js";
 import {
@@ -195,7 +195,7 @@ export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Prom
     await ensureBranch(repo, group.branch);
     const inspection = await inspect(deps, group);
     if (inspection.pass && deps.noPr) {
-      await deps.ledger.update((draft) => moveIssues(draft, ids(group), "verifying", now(), { reason: "checks passed; PR not opened (--no-pr)" }));
+      await deps.ledger.update((draft) => moveIssues(draft, ids(group), "verifying", now(), { reason: HELD_REASON }));
       return "held";
     }
     if (inspection.pass) return publish(deps, group, inspection.report);

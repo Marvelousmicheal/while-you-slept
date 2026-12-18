@@ -31,6 +31,21 @@ export function isTerminal(state: IssueState): boolean {
   return TERMINAL_STATES.includes(state);
 }
 
+export const HELD_REASON = "checks passed; PR not opened (--no-pr)";
+
+/** A group that passed every check but was kept local by `--no-pr`; a later run without it opens the PR. */
+export function isHeld(issue: Issue): boolean {
+  return issue.state === "verifying" && issue.prUrl === null && issue.reason === HELD_REASON;
+}
+
+export function isStillOpen(issue: Issue): boolean {
+  return !isTerminal(issue.state) && !isHeld(issue);
+}
+
+export function countHeldGroups(issues: readonly Issue[]): number {
+  return new Set(issues.filter(isHeld).map((issue) => issue.branch ?? issue.id)).size;
+}
+
 export function canTransition(from: IssueState, to: IssueState): boolean {
   return ALLOWED[from].includes(to);
 }

@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { newLedger } from "../src/ledger/store.js";
+import { countHeldGroups, emptyTargetRecord, HELD_REASON, isHeld, isStillOpen, upsertIssue } from "../src/ledger/transitions.js";
+import { statusLines } from "../src/run/status.js";
+import { candidate } from "./helpers.js";
+
+const START = "2026-12-17T22:00:00.000Z";
+
+function ledgerWithHeldGroup() {
+  const l = newLedger("2026-12-17", START);
+  l.targets.site = emptyTargetRecord("site");
+  upsertIssue(l, candidate({ rule: "image-alt" }), START);
+  upsertIssue(l, candidate({ rule: "label", selector: "input" }), START);
+  upsertIssue(l, candidate({ rule: "region", selector: "main" }), START);
+  upsertIssue(l, candidate({ rule: "list", selector: "ul" }), START);
+  const [a, b, c, d] = l.issues;
+  if (!a || !b || !c || !d) throw new Error("no issues");
+  Object.assign(a, { state: "verifying", branch: "night-shift/site/app-1", reason: HELD_REASON });
+  Object.assign(b, { state: "verifying", branch: "night-shift/site/app-1", reason: HELD_REASON });
+  Object.assign(c, { state: "verifying", branch: "night-shift/site/nav-2", reason: null });
+  Object.assign(d, { state: "pr_opened", prUrl: "https://github.com/me/site/pull/1" });
+  return l;
+}
+
+describe("held groups", () => {
+  const l = ledgerWithHeldGroup();
+
+  it("counts a group held by --no-pr once, and its issues as not still open", () => {
+    expect(l.issues.map(isHeld)).toEqual([true, true, false, false]);
+    expect(l.issues.map(isStillOpen)).toEqual([false, false, true, false]);
+    expect(countHeldGroups(l.issues)).toBe(1);
+  });
+
+  it("is no longer held once its PR is recorded", () => {
+    const [first] = ledgerWithHeldGroup().issues;
+    if (!first) throw new Error("no issue");
+    expect(isHeld({ ...first, prUrl: "https://github.com/me/site/pull/2" })).toBe(false);
+  });
+
+  it("shows in crew status as passed checks, PR held", () => {
+    expect(statusLines(l)).toContain("  still open: 1; passed checks, PR held: 1 group(s), 2 issue(s)");
+  });
+});
