@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { resolveFixScope } from "../../config/fixScope.js";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
 import { moveIssues } from "../../ledger/transitions.js";
@@ -75,7 +76,7 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
   const logFile = join(logDir, `${target.name}-${group.slug}.log`);
   const number = groupAttempts(group);
   appendFileSync(logFile, `\n===== attempt ${number} at ${now()} =====\n`);
-  const task = buildTask(group, target.name, previousFailure);
+  const task = buildTask(group, { target: target.name, scope: resolveFixScope(config, target) }, previousFailure);
   const folder = resolve(target.folder);
   log.info("tirion.start", { message: `${group.branch}: ${group.issues.length} issues, attempt ${number}`, branch: group.branch, file: group.file });
   const outcome = await deps.tirion(fixerCommand(config.fixer, folder, task), {

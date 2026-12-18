@@ -7,13 +7,13 @@ import { fixGroup, runFixer, type FixerDeps } from "../src/agents/fixer/index.js
 import { buildTask } from "../src/agents/fixer/task.js";
 import type { SubagentOutcome, TirionRunner } from "../src/agents/fixer/tirion.js";
 import { parseConfig } from "../src/config/load.js";
-import type { TargetConfig } from "../src/config/schema.js";
+import { resolveFixScope } from "../src/config/fixScope.js";
 import type { Issue } from "../src/ledger/schema.js";
 import { LedgerStore } from "../src/ledger/store.js";
 import { upsertIssue } from "../src/ledger/transitions.js";
 import { Logger } from "../src/log/logger.js";
 import { FakeRepo } from "./fakeRepo.js";
-import { candidate, tempDir } from "./helpers.js";
+import { candidate, tempDir, testTarget } from "./helpers.js";
 
 const NOW = "2026-12-18T01:00:00.000Z";
 const appJs = { path: "src/App.js", confidence: "high" as const, matchedOn: ["logo"] };
@@ -101,13 +101,25 @@ describe("the Fixer task", () => {
   it("names the issues, selectors, snippets, file and the minimal-change rule", () => {
     const [group] = groupIssues([issue({})], "site");
     if (!group) throw new Error("no group");
-    const task = buildTask(group, "site", "image-alt still present on /");
+    const task = buildTask(group, { target: "site", scope: resolveFixScope(parseConfig(rawConfig), testTarget()) }, "image-alt still present on /");
     expect(task).toContain("src/App.js");
     expect(task).toContain("Selector: img.logo");
     expect(task).toContain('<img class="logo">');
     expect(task).toContain("Change as little as possible");
     expect(task).toContain(group.branch);
     expect(task).toContain("image-alt still present on /");
+  });
+
+  it("lists the allowed paths, the limits, and the no-new-files and no-hidden-content rules", () => {
+    const [group] = groupIssues([issue({})], "site");
+    if (!group) throw new Error("no group");
+    const scope = { allowedPaths: ["src/**", "public/**"], blockedPaths: ["scripts/**"], maxChangedFiles: 3, maxChangedLines: 80 };
+    const task = buildTask(group, { target: "site", scope });
+    expect(task).toContain("Change only files matching: src/**, public/**");
+    expect(task).toContain("Never change: scripts/**");
+    expect(task).toContain("at most 3 files and 80 lines");
+    expect(task).toContain("Do not add new files unless a listed issue needs one.");
+    expect(task).toContain("Do not add content hidden from users that only crawlers see");
   });
 });
 
@@ -131,7 +143,7 @@ async function harness(tirion: (repo: FakeRepo) => SubagentOutcome, issues = [ca
     tirionCalls.push(command.args);
     return Promise.resolve(tirion(repo));
   };
-  const target = { name: "site", folder: join(dir, "site") } as TargetConfig;
+  const target = testTarget({ folder: join(dir, "site") });
   const deps: FixerDeps = { config: parseConfig(rawConfig), target, ledger, log: new Logger(join(dir, "log.jsonl"), {}, false), runDir: dir, run: repo.run, tirion: runner };
   return { deps, repo, tirionCalls };
 }
