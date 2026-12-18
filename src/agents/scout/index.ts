@@ -129,11 +129,15 @@ function handoff(deps: ScoutDeps, baseUrl: string, skipped: boolean): ScoutHando
   return { role: "scout", target: deps.target.name, baseUrl, pageCount: pages.length, sources, skipped };
 }
 
-/** Safe to repeat: a target the ledger shows as scouted is not built or crawled again. */
+/**
+ * Safe to repeat: a target the ledger shows as scouted is not crawled again. Until its baseline audit
+ * is done, a resume still checks the build is fresh, since the audit must see `main`.
+ */
 export async function runScout(deps: ScoutDeps): Promise<ScoutHandoff> {
   const { target, ledger, log } = deps;
   const record = ledger.snapshot().targets[target.name];
   if (record && reached(record, "scouted")) {
+    if (!reached(record, "audited")) await ensureBuilt(deps);
     log.info("scout.skipped", { message: `already scouted: ${record.pages.length} pages` });
     return handoff(deps, target.baseUrl, true);
   }

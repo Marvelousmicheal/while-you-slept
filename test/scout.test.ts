@@ -2,9 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
-import { ensureBuilt, type ScoutDeps } from "../src/agents/scout/index.js";
+import { ensureBuilt, runScout, type ScoutDeps } from "../src/agents/scout/index.js";
 import { parseConfig } from "../src/config/load.js";
+import type { TargetStage } from "../src/ledger/schema.js";
 import { LedgerStore } from "../src/ledger/store.js";
+import { advanceStage, targetRecord } from "../src/ledger/transitions.js";
 import { Logger } from "../src/log/logger.js";
 import { BUILD_MARKER, readMarker } from "../src/vcs/buildMarker.js";
 import { FakeRepo } from "./fakeRepo.js";
@@ -104,5 +106,27 @@ describe("ensureBuilt", () => {
     freshBuild(s, "sha-fix");
     await expect(ensureBuilt(s.deps)).rejects.toThrow(/exited with code 1/);
     expect(existsSync(join(s.folder, BUILD_MARKER))).toBe(false);
+  });
+});
+
+async function resumeAt(s: Setup, stage: TargetStage): Promise<void> {
+  await s.deps.ledger.update((draft) => advanceStage(targetRecord(draft, s.deps.target.name), stage, "t"));
+}
+
+describe("runScout on resume", () => {
+  it("rebuilds a stale build before an unfinished baseline audit", async () => {
+    const s = await setup();
+    await resumeAt(s, "scouted");
+    freshBuild(s, "sha-fix");
+    expect((await runScout(s.deps)).skipped).toBe(true);
+    expect(s.builds).toEqual([s.deps.target.build]);
+  });
+
+  it("does not rebuild once the baseline audit is done", async () => {
+    const s = await setup();
+    await resumeAt(s, "audited");
+    freshBuild(s, "sha-fix");
+    expect((await runScout(s.deps)).skipped).toBe(true);
+    expect(s.builds).toEqual([]);
   });
 });
