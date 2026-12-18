@@ -25,6 +25,7 @@ import { findResumePoint, resumeMessage } from "../ledger/resume.js";
 import { LedgerStore } from "../ledger/store.js";
 import { Logger } from "../log/logger.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
+import { runCommand } from "../util/exec.js";
 import { runFile } from "../util/runFile.js";
 import { CREW_WORKFLOW_ID, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
 import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
@@ -142,6 +143,8 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
     target,
     ledger: ctx.ledger,
     log: ctx.log.child({ agent, target: target.name }),
+    run: runFile,
+    exec: runCommand,
     ensureSite: () => resources.baseUrl(),
     browser: () => resources.browser(),
   });

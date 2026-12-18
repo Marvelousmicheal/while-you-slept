@@ -6,7 +6,10 @@ import type { LedgerStore } from "../../ledger/store.js";
 import type { PageRecord } from "../../ledger/schema.js";
 import { advanceStage, reached, targetRecord } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
-import { runCommand } from "../../util/exec.js";
+import type { CommandRunner } from "../../util/exec.js";
+import type { FileRunner } from "../../util/runFile.js";
+import { decideFreshness, markedBuild, readMarker, readTreeState } from "../../vcs/buildMarker.js";
+import { BASE_BRANCH, checkout, headSha, type Git } from "../../vcs/git.js";
 import { crawlSite } from "./crawl.js";
 import { mergePageLists, parseSitemap, sitemapPaths } from "./urls.js";
 
@@ -25,6 +28,8 @@ export interface ScoutDeps {
   target: TargetConfig;
   ledger: LedgerStore;
   log: Logger;
+  run: FileRunner;
+  exec: CommandRunner;
   ensureSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
@@ -32,7 +37,7 @@ export interface ScoutDeps {
 async function runStep(label: string, command: string, deps: ScoutDeps, timeoutMs: number): Promise<void> {
   deps.log.info(`${label}.start`, { message: command });
   const started = Date.now();
-  const result = await runCommand(command, {
+  const result = await deps.exec(command, {
     cwd: deps.target.folder,
     env: deps.target.env,
     timeoutMs,
@@ -45,14 +50,43 @@ async function runStep(label: string, command: string, deps: ScoutDeps, timeoutM
   deps.log.info(`${label}.done`, { ms: Date.now() - started });
 }
 
-export async function ensureBuilt(deps: ScoutDeps): Promise<void> {
+function repoOf(deps: ScoutDeps): Git {
+  return { run: deps.run, cwd: deps.target.folder };
+}
+
+/** Never discards changes: a dirty tree stops the target instead of being reset. */
+async function ensureOnCleanMain(deps: ScoutDeps): Promise<void> {
+  const repo = repoOf(deps);
+  const tree = await readTreeState(repo);
+  if (!tree.clean) {
+    throw new Error(`${deps.target.name} has uncommitted changes on ${tree.branch}; commit or stash them so the crew can audit a clean ${BASE_BRANCH}`);
+  }
+  if (tree.branch === BASE_BRANCH) return;
+  deps.log.info("scout.checkout", { message: `on ${tree.branch}, checking out ${BASE_BRANCH}`, branch: tree.branch });
+  await checkout(repo, BASE_BRANCH);
+}
+
+/** Returns true when it built, so a site already serving the old output can be restarted. */
+export async function ensureBuilt(deps: ScoutDeps): Promise<boolean> {
   const { target, config } = deps;
+  const repo = repoOf(deps);
+  await ensureOnCleanMain(deps);
   if (!existsSync(join(target.folder, "node_modules"))) {
     await runStep("install", target.install, deps, config.timeouts.installMs);
   } else deps.log.info("install.skipped", { message: "node_modules present" });
-  if (!existsSync(join(target.folder, target.buildOutput))) {
-    await runStep("build", target.build, deps, config.timeouts.buildMs);
-  } else deps.log.info("build.skipped", { message: `${target.buildOutput}/ present` });
+  const freshness = decideFreshness({
+    tree: await readTreeState(repo),
+    mainSha: await headSha(repo, BASE_BRANCH),
+    marker: await readMarker(repo),
+    outputPresent: existsSync(join(target.folder, target.buildOutput)),
+  });
+  if (freshness.fresh) {
+    deps.log.info("build.skipped", { message: `${target.buildOutput}/ is a fresh build of ${BASE_BRANCH}` });
+    return false;
+  }
+  deps.log.info("build.stale", { message: freshness.reason, reason: freshness.reason });
+  await markedBuild(repo, () => runStep("build", target.build, deps, config.timeouts.buildMs), () => true);
+  return true;
 }
 
 async function discoverPages(deps: ScoutDeps, baseUrl: string): Promise<PageRecord[]> {

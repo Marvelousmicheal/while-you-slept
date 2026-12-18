@@ -14,6 +14,9 @@ export interface ExecResult {
   tail: string[];
 }
 
+/** Runs a shell command; tests replace it with a fake. */
+export type CommandRunner = (command: string, options: ExecOptions) => Promise<ExecResult>;
+
 const TAIL_LINES = 30;
 
 /** Its own process group, so `killTree` stops everything the command started. */
