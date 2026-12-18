@@ -1,6 +1,6 @@
 import { IMPACTS, type Issue, type Ledger, type TargetRecord } from "../../ledger/schema.js";
 import { pathSlug } from "../../util/hash.js";
-import { countPullRequests } from "../../ledger/transitions.js";
+import { countHeldGroups, countPullRequests, isHeld, isStillOpen } from "../../ledger/transitions.js";
 import { formatDuration } from "../../util/time.js";
 
 const IMPACT_ORDER = [...IMPACTS].reverse();
@@ -14,8 +14,14 @@ function average(values: readonly (number | null)[]): string {
   return nums.length === 0 ? "n/a" : String(Math.round(nums.reduce((a, b) => a + b, 0) / nums.length));
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
+function plural(n: number, word: string, many = `${word}s`): string {
+  return `${n} ${n === 1 ? word : many}`;
+}
+
+function groupBy(issues: readonly Issue[], key: (issue: Issue) => string): Map<string, Issue[]> {
+  const groups = new Map<string, Issue[]>();
+  for (const issue of issues) groups.set(key(issue), [...(groups.get(key(issue)) ?? []), issue]);
+  return groups;
 }
 
 function byImpactThenRule(a: Issue, b: Issue): number {
@@ -25,6 +31,12 @@ function byImpactThenRule(a: Issue, b: Issue): number {
 function pagesCell(pages: readonly string[]): string {
   const shown = pages.slice(0, 3).map((p) => `\`${p}\``).join(", ");
   return pages.length > 3 ? `${shown} +${pages.length - 3}` : shown;
+}
+
+const SOURCE_LABEL = { raw: "raw HTML", rendered: "rendered page" } as const;
+
+function kindCell(issue: Issue): string {
+  return issue.seoSource ? `${issue.kind} (${SOURCE_LABEL[issue.seoSource]})` : issue.kind;
 }
 
 function issueTable(issues: readonly Issue[]): string[] {
@@ -39,7 +51,7 @@ function issueTable(issues: readonly Issue[]): string[] {
     const source = first.sourceFile ? `\`${first.sourceFile.path}\` (${first.sourceFile.confidence})` : "unknown";
     const ruleCell = first.helpUrl ? `[${rule}](${first.helpUrl})` : rule;
     const example = first.kind === "seo" ? cell(first.message) : `\`${cell(first.selector)}\``;
-    lines.push(`| ${first.impact} | ${first.kind} | ${ruleCell} | ${group.length} | ${pagesCell(pages)} | ${example} | ${source} |`);
+    lines.push(`| ${first.impact} | ${kindCell(first)} | ${ruleCell} | ${group.length} | ${pagesCell(pages)} | ${example} | ${source} |`);
   }
   return lines;
 }
@@ -94,18 +106,38 @@ function screenshotsCell(issue: Issue, ledger: Ledger): string {
   return `[before](${before}) / [after](screenshots/${issue.target}/after/${slug}/${pathSlug(path)}.png)`;
 }
 
+/** Target, rules, source file and attempts of one fix group, as table cells. */
+function groupCells(issues: readonly Issue[], first: Issue): { target: string; rules: string; file: string; attempts: number } {
+  return {
+    target: first.target,
+    rules: [...new Set(issues.map((i) => i.rule))].sort().join(", "),
+    file: first.sourceFile ? `\`${first.sourceFile.path}\`` : "unknown",
+    attempts: Math.max(...issues.map((i) => i.attempts)),
+  };
+}
+
 function fixesSection(ledger: Ledger): string[] {
-  const byPr = new Map<string, Issue[]>();
-  for (const issue of ledger.issues) if (issue.prUrl) byPr.set(issue.prUrl, [...(byPr.get(issue.prUrl) ?? []), issue]);
+  const byPr = groupBy(ledger.issues.filter((issue) => issue.prUrl), (issue) => issue.prUrl ?? "");
   if (byPr.size === 0) return ["## Fixes opened as pull requests", "", "None yet.", ""];
   const lines = ["## Fixes opened as pull requests", "", "| Target | Rules fixed | Source file | Pull request | Sonar | Attempts | Screenshots |", "|---|---|---|---|---|---|---|"];
   for (const [url, issues] of byPr) {
     const first = issues[0];
     if (!first) continue;
-    const rules = [...new Set(issues.map((i) => i.rule))].sort().join(", ");
-    const file = first.sourceFile ? `\`${first.sourceFile.path}\`` : "unknown";
-    const attempts = Math.max(...issues.map((i) => i.attempts));
-    lines.push(`| ${first.target} | ${rules} | ${file} | [#${url.split("/").pop() ?? ""}](${url}) | ${sonarCell(first)} | ${attempts} | ${screenshotsCell(first, ledger)} |`);
+    const c = groupCells(issues, first);
+    lines.push(`| ${c.target} | ${c.rules} | ${c.file} | [#${url.split("/").pop() ?? ""}](${url}) | ${sonarCell(first)} | ${c.attempts} | ${screenshotsCell(first, ledger)} |`);
+  }
+  return [...lines, ""];
+}
+
+function heldSection(ledger: Ledger): string[] {
+  const byBranch = groupBy(ledger.issues.filter(isHeld), (issue) => issue.branch ?? issue.id);
+  if (byBranch.size === 0) return [];
+  const lines = ["## Passed checks, PR held", "", "These fixes passed every check; `--no-pr` kept them local. Run again without it to open the PRs.", "", "| Target | Rules fixed | Source file | Branch | Attempts |", "|---|---|---|---|---|"];
+  for (const [branch, issues] of byBranch) {
+    const first = issues[0];
+    if (!first) continue;
+    const c = groupCells(issues, first);
+    lines.push(`| ${c.target} | ${c.rules} | ${c.file} | \`${branch}\` | ${c.attempts} |`);
   }
   return [...lines, ""];
 }
@@ -123,13 +155,15 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
   const a11y = ledger.issues.filter((i) => i.kind === "a11y").length;
   const prs = countPullRequests(ledger.issues);
   const human = ledger.issues.filter((i) => i.state === "needs_human");
+  const held = countHeldGroups(ledger.issues);
+  const open = ledger.issues.filter(isStillOpen).length;
   const end = ledger.endedAt ?? generatedAt;
   const lines = [
     `# Morning report: ${ledger.runId}`,
     "",
     "Good morning. Here is what happened while you were asleep.",
     "",
-    `**${plural(pages, "page")} audited on ${plural(records.length, "site")}: ${plural(ledger.issues.length, "issue")} found (${a11y} accessibility, ${ledger.issues.length - a11y} SEO), ${plural(prs, "pull request")} opened, ${human.length} need a human.**`,
+    `**${plural(pages, "page")} audited on ${plural(records.length, "site")}: ${plural(ledger.issues.length, "issue")} found (${a11y} accessibility, ${ledger.issues.length - a11y} SEO), ${plural(prs, "pull request")} opened, ${plural(held, "fix", "fixes")} passed checks with the PR held, ${human.length} need a human, ${open} still open.**`,
     "",
     `- Started: ${ledger.startedAt}`,
     `- ${ledger.endedAt ? "Ended" : "Report written"}: ${end}`,
@@ -140,6 +174,7 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
   ];
   for (const record of records) lines.push(...targetSection(record, ledger.issues.filter((i) => i.target === record.name)));
   lines.push(...fixesSection(ledger));
+  lines.push(...heldSection(ledger));
   lines.push(...stateSection("Needs a human", human, humanLine));
   return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
 }

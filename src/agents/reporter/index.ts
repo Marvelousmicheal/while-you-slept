@@ -1,5 +1,5 @@
 import type { LedgerStore } from "../../ledger/store.js";
-import { advanceStage, isTerminal, reached, targetRecord } from "../../ledger/transitions.js";
+import { advanceStage, countHeldGroups, isStillOpen, isTerminal, reached, targetRecord } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import { writeFileAtomic } from "../../util/atomicWrite.js";
 import { renderReport } from "./render.js";
@@ -33,9 +33,13 @@ export async function runReporter(deps: ReporterDeps): Promise<ReporterHandoff> 
   const record = before.targets[deps.target];
   if (!record || !reached(record, "audited")) throw new Error(`${deps.target} has not been audited; the Reporter needs the Auditor's results`);
   const issues = before.issues.filter((i) => i.target === deps.target);
-  const open = issues.filter((i) => !isTerminal(i.state)).length;
-  if (open === 0) await deps.ledger.update((draft) => advanceStage(targetRecord(draft, deps.target), "done", new Date().toISOString()));
+  // Held groups keep the target from being done, so a later run without --no-pr still opens their PRs.
+  const unfinished = issues.filter((i) => !isTerminal(i.state)).length;
+  if (unfinished === 0) await deps.ledger.update((draft) => advanceStage(targetRecord(draft, deps.target), "done", new Date().toISOString()));
   await writeReport(deps.ledger, deps.order, deps.reportPath);
-  deps.log.info("report.written", { message: open === 0 ? deps.reportPath : `${deps.reportPath} (${open} issues still open)`, issues: issues.length, open });
+  const open = issues.filter(isStillOpen).length;
+  const held = countHeldGroups(issues);
+  const notes = [...(open > 0 ? [`${open} issues still open`] : []), ...(held > 0 ? [`${held} passed checks, PR held`] : [])];
+  deps.log.info("report.written", { message: notes.length === 0 ? deps.reportPath : `${deps.reportPath} (${notes.join(", ")})`, issues: issues.length, open, held });
   return { role: "reporter", target: deps.target, reportPath: deps.reportPath, issues: issues.length };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderReport } from "../src/agents/reporter/render.js";
 import { newLedger } from "../src/ledger/store.js";
-import { emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
+import { emptyTargetRecord, HELD_REASON, upsertIssue } from "../src/ledger/transitions.js";
 import { candidate, page } from "./helpers.js";
 
 const START = "2026-12-17T22:00:00.000Z";
@@ -30,7 +30,7 @@ describe("renderReport", () => {
       "",
       "Good morning. Here is what happened while you were asleep.",
       "",
-      "**1 page audited on 1 site: 2 issues found (1 accessibility, 1 SEO), 0 pull requests opened, 0 need a human.**",
+      "**1 page audited on 1 site: 2 issues found (1 accessibility, 1 SEO), 0 pull requests opened, 0 fixes passed checks with the PR held, 0 need a human, 2 still open.**",
     ]);
   });
 
@@ -58,11 +58,29 @@ describe("renderReport", () => {
     });
     Object.assign(stuck, { state: "needs_human", reason: "Gatekeeper: tests failed" });
     const text = renderReport(l, ["site"], "2026-12-18T06:00:00.000Z");
-    expect(text).toContain("1 pull request opened, 1 need a human.");
+    expect(text).toContain("1 pull request opened, 0 fixes passed checks with the PR held, 1 need a human, 0 still open.");
     expect(text).toContain(
       "| site | image-alt | `src/Logo.tsx` | [#4](https://github.com/me/site/pull/4) | passed: quality gate passed | 1 | [before](screenshots/site/index.png) / [after](screenshots/site/after/logo-abc123/index.png) |",
     );
     expect(text).toContain("- seo-h1-missing on site: Gatekeeper: tests failed");
+  });
+
+  it("shows whether an SEO issue came from the raw or the rendered page", () => {
+    const l = ledger();
+    upsertIssue(l, candidate({ kind: "seo", rule: "seo-canonical-missing", impact: "moderate", selector: "head", message: "No canonical", key: "seo-canonical-missing", seoSource: "rendered" }), START);
+    upsertIssue(l, candidate({ kind: "seo", rule: "seo-og-image-missing", impact: "minor", selector: "head", message: "No og:image", key: "seo-og-image-missing", seoSource: "raw" }), START);
+    const text = renderReport(l, ["site"], "2026-12-18T06:00:00.000Z");
+    expect(text).toContain("| moderate | seo (rendered page) | seo-canonical-missing |");
+    expect(text).toContain("| minor | seo (raw HTML) | seo-og-image-missing |");
+  });
+
+  it("lists a group held by --no-pr as passed checks, PR held, and not as still open", () => {
+    const l = ledger();
+    for (const issue of l.issues) Object.assign(issue, { state: "verifying", branch: "night-shift/site/logo-abc123", attempts: 1, reason: HELD_REASON });
+    const text = renderReport(l, ["site"], "2026-12-18T06:00:00.000Z");
+    expect(text).toContain("0 pull requests opened, 1 fix passed checks with the PR held, 0 need a human, 0 still open.");
+    expect(text).toContain("## Passed checks, PR held");
+    expect(text).toContain("| site | image-alt, seo-h1-missing | `src/Logo.tsx` | `night-shift/site/logo-abc123` | 1 |");
   });
 
   it("shows empty fix and needs-human sections in phase 1", () => {
