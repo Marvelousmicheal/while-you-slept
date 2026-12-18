@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "runId": "2026-12-17",
+  "startedAt": "2026-12-18T03:23:48.545Z",
+  "endedAt": "2026-12-18T03:24:23.005Z",
+  "resumes": [],
+  "targets": {
+    "confs.tech": {
+      "name": "confs.tech",
+      "stage": "done",
+      "builtAt": "2026-12-18T03:23:48.606Z",
+      "pages": [
+        {
+          "path": "/",
+          "url": "http://localhost:4101/",
+          "source": "seed",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/index.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/javascript",
+          "url": "http://localhost:4101/javascript",
+          "source": "seed",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/javascript.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/ux",
+          "url": "http://localhost:4101/ux",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/ux.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/ruby",
+          "url": "http://localhost:4101/ruby",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/ruby.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/android",
+          "url": "http://localhost:4101/android",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/android.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/ios",
+          "url": "http://localhost:4101/ios",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/ios.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/python",
+          "url": "http://localhost:4101/python",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/python.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/data",
+          "url": "http://localhost:4101/data",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/data.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/pages/about",
+          "url": "http://localhost:4101/pages/about",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/pages_about.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        },
+        {
+          "path": "/pages/sponsorships",
+          "url": "http://localhost:4101/pages/sponsorships",
+          "source": "sitemap",
+          "audited": true,
+          "title": "confs.tech",
+          "screenshot": "screenshots/confs.tech/pages_sponsorships.png",
+          "a11yScore": 90,
+          "seoScore": 94,
+          "error": null
+        }
+      ],
+      "siteChecks": {
+        "robots": {
+          "ok": false,
+          "problems": [
+            "line 7: \"Allow: /\" after the Sitemap line looks misplaced (it still belongs to the last User-agent group)"
+          ]
+        },
+        "sitemap": {
+          "ok": true,
+          "problems": []
+        }
+      },
+      "startedAt": "2026-12-18T03:23:48.578Z",
+      "finishedAt": "2026-12-18T03:24:22.954Z"
+    }
+  },
+  "issues": [
+    {
+      "id": "e14aef8cfbeb",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-robots-txt",
+      "impact": "moderate",
+      "selector": "robots.txt",
+      "snippet": "",
+      "message": "line 7: \"Allow: /\" after the Sitemap line looks misplaced (it still belongs to the last User-agent group)",
+      "helpUrl": null,
+      "pages": [
+        "/robots.txt"
+      ],
+      "sourceFile": {
+        "path": "public/robots.txt",
+        "confidence": "high",
+        "matchedOn": [
+          "robots.txt"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:23:48.631Z"
+        }
+      ]
+    },
+    {
+      "id": "47c7da0bfa4d",
+      "target": "confs.tech",
+      "kind": "a11y",
+      "rule": "aria-dialog-name",
+      "impact": "serious",
+      "selector": ".CookieConsent_cookieConsent__vPl9e",
+      "snippet": "<div class=\"CookieConsent_cookieConsent__vPl9e\" role=\"dialog\" aria-live=\"polite\" aria-labelledby=\"cookieConsentHeading\" aria-describedby=\"cookieConsentDescription\">",
+      "message": "ARIA dialog and alertdialog nodes should have an accessible name",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-dialog-name?application=playwright",
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "src/components/CookieConsent/CookieConsent.tsx",
+        "confidence": "high",
+        "matchedOn": [
+          "CookieConsent",
+          "cookieConsent"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:23:54.655Z"
+        }
+      ]
+    },
+    {
+      "id": "ed8013bdaf2b",
+      "target": "confs.tech",
+      "kind": "a11y",
+      "rule": "color-contrast",
+      "impact": "serious",
+      "selector": "a[href$=\"ConfsTech\"]",
+      "snippet": "<a href=\"https://twitter.com/ConfsTech\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"display: inline-block; padding: 6px 12px; background-color: rgb(29, 161, 242); color: white; text-decoration: none; border-radius: 4px; font-size: 14px;\">Follow @ConfsTech</a>",
+      "message": "Elements must meet minimum color contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "src/components/TwitterFollowButton/TwitterFollowButton.tsx",
+        "confidence": "low",
+        "matchedOn": [
+          "Follow @ConfsTech"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:23:54.655Z"
+        }
+      ]
+    },
+    {
+      "id": "a1cf95d5fbd7",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-canonical-missing",
+      "impact": "moderate",
+      "selector": "head",
+      "snippet": "",
+      "message": "No <link rel=\"canonical\">.",
+      "helpUrl": null,
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "public/index.html",
+        "confidence": "low",
+        "matchedOn": [
+          "document head"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:23:54.655Z"
+        }
+      ]
+    },
+    {
+      "id": "e07c1dc4a852",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-og-image-relative",
+      "impact": "moderate",
+      "selector": "meta[property=\"og:image\"]",
+      "snippet": "<meta content=\"/logo.png\" property=\"og:image\">",
+      "message": "og:image must be an absolute URL; it is \"/logo.png\".",
+      "helpUrl": null,
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "public/index.html",
+        "confidence": "low",
+        "matchedOn": [
+          "document head"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:23:54.655Z"
+        }
+      ]
+    },
+    {
+      "id": "3b1a86d1e1bc",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-h1-missing",
+      "impact": "moderate",
+      "selector": "body",
+      "snippet": "",
+      "message": "The HTML has no <h1> (crawlers that do not run JavaScript see none).",
+      "helpUrl": null,
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "public/index.html",
+        "confidence": "low",
+        "matchedOn": [
+          "document head"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:23:54.655Z"
+        }
+      ]
+    },
+    {
+      "id": "887c1d440c63",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-title-duplicate",
+      "impact": "serious",
+      "selector": "head > title",
+      "snippet": "<title>confs.tech</title>",
+      "message": "10 pages share the title \"confs.tech\".",
+      "helpUrl": null,
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "public/index.html",
+        "confidence": "low",
+        "matchedOn": [
+          "document head"
+        ]
+      },
+      "state": "found",
+      "branch": null,
+      "prUrl": null,
+      "attempts": 0,
+      "reason": null,
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-18T03:24:22.912Z"
+        }
+      ]
+    }
+  ]
+}
