@@ -1,4 +1,4 @@
-import type { Impact } from "../../ledger/schema.js";
+import type { HtmlSource, Impact } from "../../ledger/schema.js";
 
 export interface Finding {
   rule: string;
@@ -7,6 +7,8 @@ export interface Finding {
   selector: string;
   snippet: string;
   helpUrl: string | null;
+  /** Set on SEO findings only. */
+  source?: HtmlSource;
 }
 
 export const IMPACT_WEIGHT: Readonly<Record<Impact, number>> = { critical: 10, serious: 5, moderate: 2, minor: 1 };

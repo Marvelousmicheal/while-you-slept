@@ -1,4 +1,6 @@
 import { load, type CheerioAPI } from "cheerio";
+import type { Rendering } from "../../../config/schema.js";
+import type { HtmlSource } from "../../../ledger/schema.js";
 import type { Finding } from "../types.js";
 
 const SNIPPET_MAX = 300;
@@ -35,7 +37,7 @@ export function readTitle($: CheerioAPI): string | null {
 
 function titleChecks($: CheerioAPI): Finding[] {
   const title = readTitle($);
-  if (title === null) return [finding("seo-title-missing", "serious", "The page has no <title> in its HTML.", "head")];
+  if (title === null) return [finding("seo-title-missing", "serious", "The page has no <title>.", "head")];
   if (title === "") return [finding("seo-title-empty", "serious", "The <title> is empty.", "head > title", "<title></title>")];
   if (hasRepeatedTitleSegment(title)) {
     return [finding("seo-title-repeated-suffix", "moderate", `The title repeats a segment: "${title}".`, "head > title", `<title>${title}</title>`)];
@@ -74,22 +76,58 @@ function openGraphChecks($: CheerioAPI): Finding[] {
   return found;
 }
 
+function twitterChecks($: CheerioAPI): Finding[] {
+  const card = $('meta[name="twitter:card"]').attr("content");
+  return card === undefined || card.trim() === "" ? [finding("seo-twitter-card-missing", "minor", "No twitter:card meta tag.", "head")] : [];
+}
+
 function contentChecks($: CheerioAPI): Finding[] {
   const found: Finding[] = [];
   const h1Count = $("h1").length;
-  if (h1Count === 0) found.push(finding("seo-h1-missing", "moderate", "The HTML has no <h1> (crawlers that do not run JavaScript see none).", "body"));
-  if (h1Count > 1) found.push(finding("seo-h1-multiple", "minor", `The HTML has ${h1Count} <h1> elements.`, "h1", $.html($("h1").eq(1))));
+  if (h1Count === 0) found.push(finding("seo-h1-missing", "moderate", "The page has no <h1>.", "body"));
+  if (h1Count > 1) found.push(finding("seo-h1-multiple", "minor", `The page has ${h1Count} <h1> elements.`, "h1", $.html($("h1").eq(1))));
   const noAlt = $("img:not([alt])");
   if (noAlt.length > 0) {
-    found.push(finding("seo-img-alt-missing", "serious", `${noAlt.length} <img> without an alt attribute in the HTML.`, "img:not([alt])", $.html(noAlt.first())));
+    found.push(finding("seo-img-alt-missing", "serious", `${noAlt.length} <img> without an alt attribute.`, "img:not([alt])", $.html(noAlt.first())));
   }
   return found;
 }
 
-/** Raw HTML, as a crawler that runs no JavaScript sees it. */
-export function checkPageHtml(html: string): { title: string | null; findings: Finding[] } {
-  const $ = load(html);
-  return { title: readTitle($), findings: [...titleChecks($), ...metaChecks($), ...openGraphChecks($), ...contentChecks($)] };
+export interface PageHtml {
+  /** The served HTML before any JavaScript runs. */
+  raw: string;
+  /** The DOM after the page has loaded in the browser. */
+  rendered: string;
+}
+
+export interface PageSeo {
+  title: string | null;
+  findings: Finding[];
+}
+
+/**
+ * Search engines that run JavaScript read a client-rendered page after it loads, but social previews
+ * never run it, so Open Graph and Twitter tags are always read from the raw HTML.
+ */
+export function pageCheckSource(rendering: Rendering): HtmlSource {
+  return rendering === "client" ? "rendered" : "raw";
+}
+
+function tagged(findings: readonly Finding[], source: HtmlSource): Finding[] {
+  return findings.map((f) => ({ ...f, source }));
+}
+
+export function checkPageSeo(html: PageHtml, rendering: Rendering): PageSeo {
+  const source = pageCheckSource(rendering);
+  const raw = load(html.raw);
+  const page = source === "raw" ? raw : load(html.rendered);
+  return {
+    title: readTitle(page),
+    findings: [
+      ...tagged([...titleChecks(page), ...metaChecks(page), ...contentChecks(page)], source),
+      ...tagged([...openGraphChecks(raw), ...twitterChecks(raw)], "raw"),
+    ],
+  };
 }
 
 export function duplicateTitleGroups(pages: readonly { path: string; title: string | null }[]): { title: string; paths: string[] }[] {

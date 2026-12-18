@@ -9,7 +9,7 @@ import { advanceStage, reached, targetRecord, upsertIssue } from "../../ledger/t
 import type { Logger } from "../../log/logger.js";
 import { pathSlug } from "../../util/hash.js";
 import { runAxe } from "./axe.js";
-import { checkPageHtml, duplicateTitleGroups } from "./seo/checks.js";
+import { checkPageSeo, duplicateTitleGroups, pageCheckSource } from "./seo/checks.js";
 import { checkRobots, checkSitemap, fetchText } from "./seo/site.js";
 import { headFile, rankFiles, readSourceFiles, tokensFor, type SourceFile } from "./sourceGuess.js";
 import { scoreFindings, type Finding } from "./types.js";
@@ -51,7 +51,7 @@ function toCandidates(target: TargetConfig, pagePath: string, kind: "a11y" | "se
     helpUrl: f.helpUrl,
     pages: [pagePath],
     sourceFile: guess(f),
-    ...(kind === "seo" ? { key: f.rule } : {}),
+    ...(kind === "seo" ? { key: f.rule, seoSource: f.source } : {}),
   }));
 }
 
@@ -91,6 +91,7 @@ export function siteCandidates(target: TargetConfig, checks: SiteChecks): IssueC
         snippet: "", message: result.problems.join("; "), helpUrl: null, pages: [`/${name}`],
         sourceFile: siteFileGuess(target.folder, name),
         key: rule,
+        seoSource: "raw",
       };
     });
 }
@@ -132,8 +133,9 @@ export async function auditPage(
     const shotRel = join(shotDir, `${pathSlug(page.path)}.png`);
     await mkdir(join(deps.runDir, shotDir), { recursive: true });
     await tab.screenshot({ path: join(deps.runDir, shotRel), fullPage: true });
+    const rendered = await tab.content();
     const raw = await fetch(page.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.text());
-    const seo = checkPageHtml(raw);
+    const seo = checkPageSeo({ raw, rendered }, target.rendering);
     const head = headFile(target.folder);
     const a11yGuess = (f: Finding): SourceGuess | null => rankFiles(tokensFor(f.selector, f.snippet), sources);
     return {
@@ -151,6 +153,7 @@ export function titleCandidates(target: TargetConfig, pages: readonly Pick<PageR
     selector: "head > title", snippet: `<title>${group.title}</title>`,
     message: `${group.paths.length} pages share the title "${group.title}".`, helpUrl: null,
     pages: group.paths, sourceFile: headFile(target.folder), key: `seo-title-duplicate:${group.title}`,
+    seoSource: pageCheckSource(target.rendering),
   }));
 }
 

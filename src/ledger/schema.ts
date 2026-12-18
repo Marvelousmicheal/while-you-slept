@@ -6,7 +6,11 @@ export const IMPACTS = ["minor", "moderate", "serious", "critical"] as const;
 /** `done` means every issue is finished and the report is written. */
 export const TARGET_STAGES = ["pending", "scouting", "scouted", "auditing", "audited", "done"] as const;
 
+/** Raw HTML is what crawlers and social previews that run no JavaScript see; rendered is the DOM after load. */
+export const HTML_SOURCES = ["raw", "rendered"] as const;
+
 export const issueStateSchema = z.enum(ISSUE_STATES);
+export const htmlSourceSchema = z.enum(HTML_SOURCES);
 export const impactSchema = z.enum(IMPACTS);
 export const targetStageSchema = z.enum(TARGET_STAGES);
 
@@ -36,6 +40,8 @@ export const issueSchema = z.object({
   /** Every page path the issue was seen on (repeated findings are merged into one issue). */
   pages: z.array(z.string()).min(1),
   sourceFile: sourceGuessSchema.nullable(),
+  /** Which HTML an SEO issue was found in; null for accessibility issues and older ledgers. */
+  seoSource: htmlSourceSchema.nullable().default(null),
   state: issueStateSchema,
   branch: z.string().nullable(),
   prUrl: z.string().nullable(),
@@ -57,7 +63,7 @@ export const pageSchema = z.object({
   url: z.string(),
   source: z.enum(["seed", "sitemap", "crawl"]),
   audited: z.boolean(),
-  /** The raw-HTML `<title>`, kept for the cross-page uniqueness check. */
+  /** The `<title>` the SEO checks read (rendered for client-rendered targets), kept for the cross-page uniqueness check. */
   title: z.string().nullable(),
   screenshot: z.string().nullable(),
   a11yScore: z.number().nullable(),
@@ -89,6 +95,7 @@ export const ledgerSchema = z.object({
 });
 
 export type IssueState = z.infer<typeof issueStateSchema>;
+export type HtmlSource = z.infer<typeof htmlSourceSchema>;
 export type Impact = z.infer<typeof impactSchema>;
 export type TargetStage = z.infer<typeof targetStageSchema>;
 export type SourceGuess = z.infer<typeof sourceGuessSchema>;
@@ -105,4 +112,5 @@ export type IssueCandidate = Pick<
 > & {
   /** What makes two findings the same issue; defaults to the selector. */
   key?: string;
+  seoSource?: HtmlSource;
 };

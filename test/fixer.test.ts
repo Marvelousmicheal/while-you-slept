@@ -23,7 +23,7 @@ function issue(overrides: Partial<Issue>): Issue {
   return {
     id: "i1", target: "site", kind: "a11y", rule: "image-alt", impact: "critical", selector: "img.logo",
     snippet: '<img class="logo">', message: "Images must have alternative text", helpUrl: "https://dequeuniversity.com/rules/axe/image-alt",
-    pages: ["/"], sourceFile: appJs, state: "found", branch: null, prUrl: null, commit: null, sonar: null,
+    pages: ["/"], sourceFile: appJs, seoSource: null, state: "found", branch: null, prUrl: null, commit: null, sonar: null,
     attempts: 0, reason: null, history: [{ state: "found", at: NOW }], ...overrides,
   };
 }

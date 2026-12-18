@@ -83,12 +83,14 @@ export function upsertIssue(ledger: Ledger, candidate: IssueCandidate, at: strin
   if (existing) {
     existing.pages = [...new Set([...existing.pages, ...candidate.pages])];
     existing.sourceFile ??= candidate.sourceFile;
+    existing.seoSource ??= candidate.seoSource ?? null;
     return false;
   }
-  const { key: _key, ...fields } = candidate;
+  const { key: _key, seoSource, ...fields } = candidate;
   ledger.issues.push({
     ...fields,
     id,
+    seoSource: seoSource ?? null,
     pages: [...new Set(candidate.pages)],
     state: "found",
     branch: null,
