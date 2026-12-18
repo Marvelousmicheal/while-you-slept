@@ -84,7 +84,6 @@ export class RunReader {
     return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt: this.logUpdatedAt, now, logMarkers: this.markers });
   }
 
-  /** The newest log lines kept in memory, oldest first. */
   recent(): LogEntry[] {
     return [...this.recentEntries];
   }

@@ -12,7 +12,7 @@ export interface FileOptions {
   timeoutMs?: number;
 }
 
-/** Runs a program with arguments (no shell); tests replace it with a fake. */
+/** No shell, so arguments such as a PR body are never interpreted; tests replace it with a fake. */
 export type FileRunner = (command: string, args: readonly string[], options: FileOptions) => Promise<FileResult>;
 
 const DEFAULT_TIMEOUT_MS = 2 * 60_000;
@@ -32,7 +32,6 @@ export const runFile: FileRunner = (command, args, options) =>
     );
   });
 
-/** The trimmed stdout of a run that must succeed. */
 export async function mustRun(run: FileRunner, command: string, args: readonly string[], options: FileOptions): Promise<string> {
   const result = await run(command, args, options);
   if (result.code !== 0) {

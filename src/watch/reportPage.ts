@@ -1,6 +1,6 @@
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 
-/** The morning report as a full, styled HTML page; the report's own `#` heading is the page's h1. */
+/** The report's own `#` heading is the page's only h1. */
 export function reportPage(runId: string, markdown: string): string {
   const run = escapeHtml(runId);
   return `<!doctype html>

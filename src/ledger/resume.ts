@@ -17,7 +17,6 @@ function pageProgress(record: TargetRecord): string {
   return `${audited} of ${record.pages.length} pages audited`;
 }
 
-/** Finds where a restarted run picks up, for the targets in `order`. */
 export function findResumePoint(ledger: Ledger, order: readonly string[]): ResumePoint {
   const total = ledger.issues.length;
   const firstOpen = ledger.issues.findIndex((issue) => !isTerminal(issue.state));
@@ -33,7 +32,6 @@ export function findResumePoint(ledger: Ledger, order: readonly string[]): Resum
   return { target, issueNumber, total, step: openIssue?.state ?? record.stage, detail: `${target}: ${record.stage}` };
 }
 
-/** The log line for a resume, e.g. `resumed at issue 14 of 37, step: verifying (confs.tech: audited)`. */
 export function resumeMessage(point: ResumePoint): string {
   return `resumed at issue ${point.issueNumber} of ${point.total}, step: ${point.step} (${point.detail})`;
 }

@@ -9,10 +9,7 @@ export interface LogContext {
   target?: string;
 }
 
-/**
- * Appends one JSON line per event to `log.jsonl`. Writes are synchronous so the log is complete up to
- * the moment a process is killed. Optionally echoes a short line to the console.
- */
+/** Writes are synchronous so the log is complete up to the moment a process is killed. */
 export class Logger {
   constructor(
     private readonly path: string,

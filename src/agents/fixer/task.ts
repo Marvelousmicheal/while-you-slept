@@ -18,7 +18,6 @@ function describeIssue(issue: Issue, index: number): string[] {
   return lines;
 }
 
-/** The precise task Tirion gets for one issue group. */
 export function buildTask(group: IssueGroup, target: string, previousFailure?: string): string {
   const where = group.file
     ? `The issues most likely come from \`${group.file}\`. If a fix belongs in another file, change that file instead.`

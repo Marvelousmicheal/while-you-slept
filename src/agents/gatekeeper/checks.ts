@@ -18,21 +18,19 @@ export interface CheckContext {
   ledger: LedgerStore;
   log: Logger;
   runDir: string;
-  /** Stops the served site and serves the fresh build; returns its base URL. */
   restartSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
 
 const NPM_PLACEHOLDER = /no test specified/;
 
-/** The target's `test` script, unless it is missing or npm's placeholder. */
+/** npm's placeholder test script fails by design, so it counts as no tests. */
 export function testScript(packageJson: string): string | null {
   const parsed = JSON.parse(packageJson) as { scripts?: Record<string, string> };
   const script = parsed.scripts?.test;
   return script && !NPM_PLACEHOLDER.test(script) ? script : null;
 }
 
-/** `npm test`, `pnpm test` or `yarn test`, matching the package manager the install command uses. */
 export function testCommand(install: string): string {
   const manager = /^(pnpm|yarn|bun)\b/.exec(install.trim())?.[1] ?? "npm";
   return `${manager} test`;

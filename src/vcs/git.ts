@@ -40,7 +40,7 @@ export function checkout(repo: Git, ref: string): Promise<string> {
   return git(repo, ["checkout", ref]);
 }
 
-/** Checks out `branch`, creating it from `main` only when it does not exist yet. */
+/** Creates the branch only when it does not exist yet, so a repeated step reuses it. */
 export async function ensureBranch(repo: Git, branch: string): Promise<{ created: boolean }> {
   assertFixBranch(branch);
   if (await branchExists(repo, branch)) {
@@ -58,7 +58,6 @@ export async function commitAll(repo: Git, message: string): Promise<string> {
   return headSha(repo);
 }
 
-/** Replaces the branch's attempt commits with one commit carrying `message`. */
 export async function squashBranch(repo: Git, message: string): Promise<string> {
   assertFixBranch(await currentBranch(repo));
   const base = await git(repo, ["merge-base", BASE_BRANCH, "HEAD"]);

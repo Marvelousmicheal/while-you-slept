@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** How a target is served once built: our own static server, or the target's own command. */
 export const serveSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("static"),
@@ -27,7 +26,6 @@ export const targetSchema = z.object({
   serve: serveSchema,
   port: z.number().int().positive(),
   baseUrl: z.url(),
-  /** The GitHub fork, as `owner/repo`. */
   fork: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
   sonarProjectKey: z.string().min(1),
   /** Paths audited first, before sitemap or crawl results. */
@@ -69,7 +67,7 @@ export const gatekeeperSchema = z.object({
 });
 
 export const crewConfigSchema = z.object({
-  /** Model used by the LLM agents (phase 2+), as `anthropic:<model>`. */
+  /** Not used by the Fixer, which runs Tirion with `fixer.model`. */
   model: z.string().regex(/^anthropic:.+/),
   pageCap: z.number().int().positive(),
   runsDir: z.string().min(1),

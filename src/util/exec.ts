@@ -5,20 +5,18 @@ export interface ExecOptions {
   cwd: string;
   env?: Record<string, string>;
   timeoutMs: number;
-  /** Receives each output line (stdout and stderr). */
   onLine?: (line: string, stream: "stdout" | "stderr") => void;
 }
 
 export interface ExecResult {
   code: number | null;
   timedOut: boolean;
-  /** The last lines of output, for error messages. */
   tail: string[];
 }
 
 const TAIL_LINES = 30;
 
-/** Starts a shell command in its own process group with the crew's environment additions. */
+/** Its own process group, so `killTree` stops everything the command started. */
 export function spawnShell(command: string, options: Omit<ExecOptions, "timeoutMs">): ChildProcess {
   return spawn(command, {
     cwd: options.cwd,
@@ -29,14 +27,12 @@ export function spawnShell(command: string, options: Omit<ExecOptions, "timeoutM
   });
 }
 
-/** Kills a process and everything it started. */
 export function killTree(child: ChildProcess, signal: NodeJS.Signals = "SIGTERM"): Promise<void> {
   const pid = child.pid;
   if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => treeKill(pid, signal, () => resolve()));
 }
 
-/** Forwards a stream to `onLine` one line at a time and keeps the last lines in `tail`. */
 export function pipeLines(
   child: ChildProcess,
   tail: string[],
@@ -59,7 +55,6 @@ export function pipeLines(
   }
 }
 
-/** Runs a shell command to completion, killing its process tree when it runs past the timeout. */
 export function runCommand(command: string, options: ExecOptions): Promise<ExecResult> {
   const child = spawnShell(command, options);
   const tail: string[] = [];

@@ -35,7 +35,6 @@ export interface RunOptions {
   target?: string;
   /** Most issue groups the Fixer starts in this run, over all targets. */
   maxFixes?: number;
-  /** Stop after the Gatekeeper's checks: no push, no PR. */
   noPr: boolean;
 }
 
@@ -51,7 +50,6 @@ interface RunContext {
   usageLimited: boolean;
 }
 
-/** Shared resources for one target: its served site and a browser, started on first use. */
 class TargetResources {
   private site?: Promise<RunningSite>;
   private chromium?: Promise<Browser>;
@@ -170,7 +168,6 @@ function readCheckpoint(path: string): AgentWorkflowCheckpoint | undefined {
   }
 }
 
-/** Logs Omega's step events as role handoffs and saves every checkpoint atomically. */
 function eventHandler(log: Logger, checkpointPath: string) {
   return async (event: AgentWorkflowStreamEvent): Promise<void> => {
     if ((event.path?.length ?? 0) > 0) return;
@@ -194,7 +191,6 @@ function failureOf(out: AgentWorkflowRunOutput): string {
   return failed ? `${failed.nodeId}: ${failed.error ?? "failed"}` : (out.statusReason ?? out.status);
 }
 
-/** Runs (or resumes) one target's Omega workflow: scout -> auditor -> reporter. */
 async function runTarget(ctx: RunContext, target: TargetConfig, resources: TargetResources): Promise<void> {
   const log = ctx.log.child({ agent: "omega", target: target.name });
   const dir = join(ctx.paths.omega, target.name);
@@ -228,7 +224,7 @@ async function runTarget(ctx: RunContext, target: TargetConfig, resources: Targe
   log.info("omega.finished", { message: `${out.supersteps} supersteps`, output: out.output });
 }
 
-/** Stops the site and browser if the process is interrupted, so no server outlives the crew. */
+/** So no server outlives the crew when the process is interrupted. */
 function onInterrupt(log: Logger, cleanup: () => Promise<void>): () => void {
   const handler = (signal: NodeJS.Signals): void => {
     log.warn("run.interrupted", { message: `${signal}: stopping; the ledger holds all finished work` });
@@ -258,7 +254,6 @@ async function openRun(config: CrewConfig, order: string[], options: RunOptions)
   return { config, paths, ledger, log, order, options, fixesLeft: options.maxFixes, usageLimited: false };
 }
 
-/** `crew run`: runs each selected target's workflow in turn. Returns the process exit code. */
 export async function runCrew(config: CrewConfig, options: RunOptions): Promise<number> {
   const targets = selectTargets(config, options.target);
   const ctx = await openRun(config, targets.map((t) => t.name), options);

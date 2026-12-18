@@ -94,7 +94,6 @@ function screenshotsCell(issue: Issue, ledger: Ledger): string {
   return `[before](${before}) / [after](screenshots/${issue.target}/after/${slug}/${pathSlug(path)}.png)`;
 }
 
-/** One row per pull request, with its Sonar result. */
 function fixesSection(ledger: Ledger): string[] {
   const byPr = new Map<string, Issue[]>();
   for (const issue of ledger.issues) if (issue.prUrl) byPr.set(issue.prUrl, [...(byPr.get(issue.prUrl) ?? []), issue]);
@@ -116,7 +115,7 @@ function humanLine(issue: Issue): string {
   return `- ${issue.rule} on ${issue.target}${issue.sourceFile ? ` in \`${issue.sourceFile.path}\`` : ""}: ${issue.reason ?? ""}${pr}`;
 }
 
-/** The morning report, built from the ledger alone. */
+/** Built from the ledger alone, so `crew report` can rewrite it at any time. */
 export function renderReport(ledger: Ledger, order: readonly string[], generatedAt: string): string {
   const names = [...order.filter((n) => ledger.targets[n]), ...Object.keys(ledger.targets).filter((n) => !order.includes(n))];
   const records = names.map((n) => ledger.targets[n]).filter((r): r is TargetRecord => r !== undefined);

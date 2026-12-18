@@ -1,7 +1,6 @@
 import { open, rename, unlink } from "node:fs/promises";
 import { dirname, basename, join } from "node:path";
 
-/** The temp file a write goes through before it is renamed over the real path. */
 export function tempPathFor(path: string): string {
   return join(dirname(path), `.${basename(path)}.tmp-${process.pid}`);
 }

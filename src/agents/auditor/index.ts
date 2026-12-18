@@ -14,7 +14,6 @@ import { checkRobots, checkSitemap, fetchText } from "./seo/site.js";
 import { headFile, rankFiles, readSourceFiles, tokensFor, type SourceFile } from "./sourceGuess.js";
 import { scoreFindings, type Finding } from "./types.js";
 
-/** What the Auditor hands to the Reporter. */
 export interface AuditorHandoff {
   role: "auditor";
   target: string;
@@ -32,7 +31,6 @@ export interface AuditorDeps {
   target: TargetConfig;
   ledger: LedgerStore;
   log: Logger;
-  /** Run folder; screenshots go in `screenshots/<target>/` under it. */
   runDir: string;
   ensureSite(): Promise<string>;
   browser(): Promise<Browser>;
@@ -40,7 +38,7 @@ export interface AuditorDeps {
 
 const now = (): string => new Date().toISOString();
 
-/** Turns findings into ledger issues. SEO findings merge per rule, so one root cause is one issue. */
+/** SEO findings merge per rule, so one root cause is one issue. */
 function toCandidates(target: TargetConfig, pagePath: string, kind: "a11y" | "seo", findings: readonly Finding[], guess: (f: Finding) => SourceGuess | null): IssueCandidate[] {
   return findings.map((f) => ({
     target: target.name,
@@ -62,7 +60,6 @@ function countIssues(ledger: Ledger, target: string): { a11y: number; seo: numbe
   return { a11y: mine.filter((i) => i.kind === "a11y").length, seo: mine.filter((i) => i.kind === "seo").length };
 }
 
-/** Where a site file such as robots.txt comes from: a static file or a Next.js metadata route. */
 function siteFileGuess(folder: string, name: "robots.txt" | "sitemap.xml"): SourceGuess | null {
   const stem = name.split(".")[0] ?? name;
   const candidates = [`public/${name}`, `static/${name}`, `app/${stem}.ts`, `src/app/${stem}.ts`];
@@ -117,7 +114,7 @@ export interface PageResult {
 
 export type PageAuditContext = Pick<AuditorDeps, "target" | "config" | "runDir">;
 
-/** Audits one page; `shotDir` (relative to the run folder) lets a re-audit keep its own screenshots. */
+/** `shotDir` lets a re-audit keep its own screenshots instead of overwriting the originals. */
 export async function auditPage(
   deps: PageAuditContext,
   browser: Browser,
@@ -148,7 +145,6 @@ export async function auditPage(
   }
 }
 
-/** One issue per group of pages that share a title. */
 export function titleCandidates(target: TargetConfig, pages: readonly Pick<PageRecord, "path" | "title" | "error">[]): IssueCandidate[] {
   return duplicateTitleGroups(pages.filter((p) => !p.error)).map((group) => ({
     target: target.name, kind: "seo", rule: "seo-title-duplicate", impact: "serious",
@@ -165,11 +161,7 @@ async function recordDuplicateTitles(deps: AuditorDeps): Promise<void> {
   });
 }
 
-/**
- * The Auditor: runs axe-core and the raw-HTML SEO checks on every page the Scout found, plus the
- * site-wide robots.txt and sitemap.xml checks. The ledger is saved after each page, so a restart
- * audits only the pages still marked `audited: false`.
- */
+/** The ledger is saved after each page, so a restart audits only the pages still marked `audited: false`. */
 export async function runAuditor(deps: AuditorDeps): Promise<AuditorHandoff> {
   const { target, ledger, log } = deps;
   const before = ledger.snapshot();

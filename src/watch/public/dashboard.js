@@ -1,4 +1,3 @@
-// The Night Shift dashboard: renders the state and log the watch server pushes over Server-Sent Events.
 // Read-only: it never sends anything back. Text always goes into the page as text, never as HTML.
 
 const ISSUE_COLUMNS = [
@@ -105,7 +104,6 @@ function isFinished(view) {
   return view.status === "finished" && view.finishedAt !== null;
 }
 
-/** The run's end on the clock: when it finished, else now. */
 function runEnd(view) {
   return isFinished(view) ? Date.parse(view.finishedAt) : Date.now();
 }
@@ -182,7 +180,6 @@ function markerItem(marker) {
   ]);
 }
 
-/** Places each marker along the bar from the run's start to its end (or now while it runs). */
 function positionMarkers(view) {
   if (!view?.startedAt) return;
   const start = Date.parse(view.startedAt);
@@ -331,7 +328,7 @@ function issueCard(issue, key) {
   return card;
 }
 
-/** Keeps unchanged cards in place; a changed card is rebuilt in its column. Returns the id if it moved column. */
+/** Unchanged cards stay in place so focus and the FLIP animation are not disturbed. */
 function placeIssue(issue) {
   const key = JSON.stringify(issue);
   const previous = app.cards.get(issue.id);
@@ -480,7 +477,6 @@ function flushAnnouncement() {
 
 // Wiring ---------------------------------------------------------------------------------------------
 
-/** Once a second: the clock, the status pill, the timeline's moving end and any due announcement. */
 function tick() {
   const view = app.view;
   if (view) {

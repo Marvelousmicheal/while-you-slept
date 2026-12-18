@@ -12,7 +12,6 @@ export interface RunningSite {
   stop(): Promise<void>;
 }
 
-/** Serves a build folder; with `spaFallback`, unknown paths get index.html as a single-page app host does. */
 export function serveStatic(dir: string, port: number, spaFallback: boolean): Promise<Server> {
   const handler = sirv(dir, { single: spaFallback, dev: false, etag: true, extensions: ["html"] });
   const server = createServer((req, res) => {
@@ -28,7 +27,6 @@ export function serveStatic(dir: string, port: number, spaFallback: boolean): Pr
   });
 }
 
-/** Polls `url` until it answers 200 or the timeout passes. */
 export async function waitForUrl(url: string, timeoutMs: number, child?: ChildProcess): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastError = "no response";
@@ -46,7 +44,6 @@ export async function waitForUrl(url: string, timeoutMs: number, child?: ChildPr
   throw new Error(`${url} was not ready after ${timeoutMs} ms (${lastError})`);
 }
 
-/** Starts the target's site as its config says and waits until its base URL answers. */
 export async function startSite(target: TargetConfig, readyMs: number, log: Logger): Promise<RunningSite> {
   const { serve } = target;
   if (serve.kind === "static") {

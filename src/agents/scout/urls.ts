@@ -2,10 +2,6 @@ import { XMLParser } from "fast-xml-parser";
 
 const SKIPPED_EXTENSIONS = /\.(png|jpe?g|gif|svg|webp|ico|pdf|zip|xml|txt|json|css|js|map|woff2?)$/i;
 
-/**
- * The page path for an href found on `baseUrl`'s site, or undefined when it points elsewhere or at a
- * file. Query strings and hashes are dropped; a trailing slash is removed (except for `/`).
- */
 export function normalizePagePath(href: string, baseUrl: string): string | undefined {
   let url: URL;
   try {
@@ -20,7 +16,7 @@ export function normalizePagePath(href: string, baseUrl: string): string | undef
   return path.length > 1 ? path.replace(/\/+$/, "") : "/";
 }
 
-/** The `<loc>` values of a sitemap (or the child sitemaps of a sitemap index). */
+/** For a sitemap index these are the child sitemaps, not pages. */
 export function parseSitemap(xml: string): { kind: "urlset" | "index"; locs: string[] } {
   const parser = new XMLParser({ ignoreAttributes: true, isArray: (name) => name === "url" || name === "sitemap" });
   const doc = parser.parse(xml) as {
@@ -34,10 +30,7 @@ export function parseSitemap(xml: string): { kind: "urlset" | "index"; locs: str
   throw new Error("Not a sitemap: no <urlset> or <sitemapindex>");
 }
 
-/**
- * Page paths from a sitemap's locations. A sitemap lists production URLs, so only the path is kept and
- * the page is then audited on the local base URL.
- */
+/** A sitemap lists production URLs, so only the path is kept and the page is audited on the local base URL. */
 export function sitemapPaths(locs: readonly string[], baseUrl: string): string[] {
   const paths = locs
     .map((loc) => {
@@ -51,7 +44,6 @@ export function sitemapPaths(locs: readonly string[], baseUrl: string): string[]
   return [...new Set(paths)];
 }
 
-/** Seed pages first, then the rest, without duplicates, capped at `cap`. */
 export function mergePageLists(seeds: readonly string[], found: readonly string[], cap: number): string[] {
   return [...new Set([...seeds, ...found])].slice(0, cap);
 }

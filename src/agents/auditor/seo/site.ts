@@ -9,7 +9,6 @@ export interface FetchedText {
   body: string;
 }
 
-/** Checks a robots.txt response: reachable, plain text, known directives, groups before rules, a sitemap. */
 export function checkRobots(response: FetchedText): CheckResult {
   const problems: string[] = [];
   if (response.status !== 200) return { ok: false, problems: [`robots.txt answered HTTP ${response.status}`] };
@@ -39,7 +38,6 @@ export function checkRobots(response: FetchedText): CheckResult {
   return { ok: problems.length === 0, problems };
 }
 
-/** Checks a sitemap.xml response: reachable, XML, parses, and every location is an absolute URL. */
 export function checkSitemap(response: FetchedText): CheckResult {
   if (response.status !== 200) return { ok: false, problems: [`sitemap.xml answered HTTP ${response.status}`] };
   const problems: string[] = [];

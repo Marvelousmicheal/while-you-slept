@@ -53,7 +53,6 @@ async function readStatus(response: Response): Promise<Poll> {
   return { done: false, why: `gate status ${body.projectStatus.status}` };
 }
 
-/** Polls the PR's SonarQube Cloud quality gate until it passes, fails, or the timeout runs out. */
 export async function pollSonar(options: SonarPollOptions): Promise<Omit<SonarResult, "at">> {
   if (!options.token) return { status: "skipped", detail: "SONAR_TOKEN is not set" };
   const doFetch = options.fetch ?? fetch;

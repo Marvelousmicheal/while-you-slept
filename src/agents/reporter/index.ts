@@ -4,7 +4,6 @@ import type { Logger } from "../../log/logger.js";
 import { writeFileAtomic } from "../../util/atomicWrite.js";
 import { renderReport } from "./render.js";
 
-/** What the Reporter hands back as the workflow's output. */
 export interface ReporterHandoff {
   role: "reporter";
   target: string;
@@ -20,14 +19,14 @@ export interface ReporterDeps {
   reportPath: string;
 }
 
-/** Writes the morning report from the ledger. Rendering is pure, so running it again is harmless. */
+/** Rendering is pure, so running it again is harmless. */
 export async function writeReport(ledger: LedgerStore, order: readonly string[], reportPath: string): Promise<void> {
   await writeFileAtomic(reportPath, renderReport(ledger.snapshot(), order, new Date().toISOString()));
 }
 
 /**
- * The Reporter: (re)writes the morning report. The target is marked done only once every issue is
- * finished, so issues left by `--max-fixes` or a usage limit are picked up by the next `crew run`.
+ * The target is marked done only once every issue is finished, so issues left by `--max-fixes` or a
+ * usage limit are picked up by the next `crew run`.
  */
 export async function runReporter(deps: ReporterDeps): Promise<ReporterHandoff> {
   const before = deps.ledger.snapshot();

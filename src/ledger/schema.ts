@@ -3,7 +3,7 @@ import { z } from "zod";
 export const ISSUE_STATES = ["found", "assigned", "fixing", "verifying", "pr_opened", "needs_human"] as const;
 export const TERMINAL_STATES: readonly IssueState[] = ["pr_opened", "needs_human"];
 export const IMPACTS = ["minor", "moderate", "serious", "critical"] as const;
-/** A target moves through these stages in order; `done` means its report was written. */
+/** `done` means every issue is finished and the report is written. */
 export const TARGET_STAGES = ["pending", "scouting", "scouted", "auditing", "audited", "done"] as const;
 
 export const issueStateSchema = z.enum(ISSUE_STATES);
@@ -99,7 +99,6 @@ export type PageRecord = z.infer<typeof pageSchema>;
 export type TargetRecord = z.infer<typeof targetRecordSchema>;
 export type Ledger = z.infer<typeof ledgerSchema>;
 
-/** What an auditor reports; the ledger adds state, history and the id. */
 export type IssueCandidate = Pick<
   Issue,
   "target" | "kind" | "rule" | "impact" | "selector" | "snippet" | "message" | "helpUrl" | "pages" | "sourceFile"

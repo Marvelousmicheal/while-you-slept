@@ -37,12 +37,11 @@ const USAGE_LIMIT = [
   /\b429\b/,
 ];
 
-/** True when Tirion's output says the provider refused for usage or rate limits, not because the fix failed. */
+/** A usage or rate limit is not a failed fix: the group goes back to `assigned` for the next run. */
 export function isUsageLimit(output: string): boolean {
   return USAGE_LIMIT.some((pattern) => pattern.test(output));
 }
 
-/** The end of a long output, for log.jsonl. */
 export function trimOutput(output: string, maxChars = 2_000): string {
   const text = output.trim();
   return text.length > maxChars ? `…${text.slice(-maxChars)}` : text;

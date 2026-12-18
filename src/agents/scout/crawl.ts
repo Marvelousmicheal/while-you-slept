@@ -1,10 +1,7 @@
 import type { Browser } from "playwright";
 import { normalizePagePath } from "./urls.js";
 
-/**
- * Breadth-first crawl of same-origin links, rendered with Playwright so client-side apps show their
- * links. Stops once `cap` pages are known.
- */
+/** Rendered with Playwright so client-side apps show their links. */
 export async function crawlSite(
   browser: Browser,
   baseUrl: string,

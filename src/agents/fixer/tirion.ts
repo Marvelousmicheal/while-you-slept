@@ -17,10 +17,7 @@ export interface SubagentOptions {
 
 export type TirionRunner = (command: FixerCommand, options: SubagentOptions) => Promise<SubagentOutcome>;
 
-/**
- * Runs Tirion as an Omega CLI subagent: Omega enforces the timeout and kills a hung run, and the
- * result says whether it succeeded, failed, timed out or was cancelled.
- */
+/** Run through Omega so a hung run is killed at the timeout and recorded as `timed_out`. */
 export const runTirionSubagent: TirionRunner = async (command, options) => {
   const sandbox = new LocalSandbox({
     mode: "local",

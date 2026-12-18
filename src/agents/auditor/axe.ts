@@ -8,7 +8,6 @@ function toImpact(value: string | null | undefined): Impact {
   return IMPACTS.includes(value as Impact) ? (value as Impact) : "moderate";
 }
 
-/** Runs axe-core on a loaded page; each failing element is one finding. */
 export async function runAxe(page: Page): Promise<Finding[]> {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]).analyze();
   return results.violations.flatMap((violation) =>

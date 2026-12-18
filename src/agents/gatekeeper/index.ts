@@ -84,7 +84,6 @@ function scoreRows(deps: GatekeeperDeps, after: Record<string, PageScores>): Sco
   });
 }
 
-/** Rebuild, run the tests, re-audit only the affected pages, and decide. */
 async function check(deps: GatekeeperDeps, group: IssueGroup): Promise<CheckReport> {
   const pages = affectedPages(group);
   const build = await deps.checks.rebuild();
@@ -162,7 +161,6 @@ async function giveUp(deps: GatekeeperDeps, group: IssueGroup, reason: string): 
   return "needs_human";
 }
 
-/** Checks one group; a failed check goes back to the Fixer while attempts remain. */
 export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Promise<GroupResult> {
   const repo = repoOf(deps);
   for (;;) {
@@ -192,7 +190,6 @@ const COUNTERS: Record<Exclude<GroupResult, "usage_limit">, keyof Pick<Gatekeepe
   held: "held",
 };
 
-/** The Gatekeeper: verifies every group the Fixer handed over, then commits, pushes and opens a PR on the fork. */
 export async function runGatekeeper(deps: GatekeeperDeps): Promise<GatekeeperHandoff> {
   const groups = groupIssues(deps.ledger.snapshot().issues, deps.target.name, ["verifying"]);
   const handoff: GatekeeperHandoff = { role: "gatekeeper", target: deps.target.name, groupsChecked: 0, prsOpened: 0, needsHuman: 0, held: 0, usageLimited: false, skipped: groups.length === 0 };

@@ -1,10 +1,8 @@
-/** Local calendar date as `YYYY-MM-DD`. */
 export function localDate(now: Date = new Date()): string {
   const pad = (n: number): string => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** A human duration such as `1h 02m 05s`. */
 export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(total / 3600);

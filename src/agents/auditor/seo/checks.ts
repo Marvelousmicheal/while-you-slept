@@ -20,7 +20,6 @@ function isAbsoluteHttpUrl(value: string): boolean {
   }
 }
 
-/** True when a title repeats a segment back to back, e.g. `Icons | theSVG | theSVG`. */
 export function hasRepeatedTitleSegment(title: string): boolean {
   const parts = title
     .split(/\s[|–—-]\s|\s*\|\s*/)
@@ -87,13 +86,12 @@ function contentChecks($: CheerioAPI): Finding[] {
   return found;
 }
 
-/** The checks that look at a page's raw HTML, as a crawler that runs no JavaScript sees it. */
+/** Raw HTML, as a crawler that runs no JavaScript sees it. */
 export function checkPageHtml(html: string): { title: string | null; findings: Finding[] } {
   const $ = load(html);
   return { title: readTitle($), findings: [...titleChecks($), ...metaChecks($), ...openGraphChecks($), ...contentChecks($)] };
 }
 
-/** Groups pages that share a non-empty title; each group with more than one page is a finding. */
 export function duplicateTitleGroups(pages: readonly { path: string; title: string | null }[]): { title: string; paths: string[] }[] {
   const byTitle = new Map<string, string[]>();
   for (const page of pages) {

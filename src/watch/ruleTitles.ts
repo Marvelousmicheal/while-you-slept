@@ -1,4 +1,3 @@
-/** Plain names for the rule ids the Auditor reports (axe-core and the crew's own SEO checks). */
 const RULE_TITLES: Readonly<Record<string, string>> = {
   "aria-allowed-attr": "ARIA attributes not allowed here",
   "aria-dialog-name": "Dialogs without an accessible name",
@@ -43,7 +42,6 @@ const RULE_TITLES: Readonly<Record<string, string>> = {
   "seo-title-repeated-suffix": "Repeated text in page titles",
 };
 
-/** A readable title for a rule id; unknown ids become a sentence (`seo-foo-bar` -> `Foo bar`). */
 export function ruleTitle(rule: string): string {
   const known = RULE_TITLES[rule];
   if (known) return known;

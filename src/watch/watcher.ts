@@ -15,11 +15,7 @@ function tryWatch(dir: string, recursive: boolean, onEvent: () => void): FSWatch
   }
 }
 
-/**
- * Calls `onChange` soon after anything in the run folder changes (fs.watch), and every `pollMs` in case
- * a watch event is missed or a folder appears later. Watching only reads; it never locks files.
- * Returns a function that stops watching.
- */
+/** Also polls, in case a watch event is missed or a folder appears later. Watching never locks files. */
 export function watchRun(paths: RunPaths, onChange: () => void, pollMs = POLL_MS): () => void {
   let timer: NodeJS.Timeout | undefined;
   const soon = (): void => {

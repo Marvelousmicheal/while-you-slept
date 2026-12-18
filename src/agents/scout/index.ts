@@ -10,7 +10,6 @@ import { runCommand } from "../../util/exec.js";
 import { crawlSite } from "./crawl.js";
 import { mergePageLists, parseSitemap, sitemapPaths } from "./urls.js";
 
-/** What the Scout hands to the Auditor. */
 export interface ScoutHandoff {
   role: "scout";
   target: string;
@@ -26,7 +25,6 @@ export interface ScoutDeps {
   target: TargetConfig;
   ledger: LedgerStore;
   log: Logger;
-  /** Starts the site (once) and returns its base URL. */
   ensureSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
@@ -47,7 +45,6 @@ async function runStep(label: string, command: string, deps: ScoutDeps, timeoutM
   deps.log.info(`${label}.done`, { ms: Date.now() - started });
 }
 
-/** Installs and builds the target unless its dependencies and build output are already there. */
 export async function ensureBuilt(deps: ScoutDeps): Promise<void> {
   const { target, config } = deps;
   if (!existsSync(join(target.folder, "node_modules"))) {
@@ -58,7 +55,6 @@ export async function ensureBuilt(deps: ScoutDeps): Promise<void> {
   } else deps.log.info("build.skipped", { message: `${target.buildOutput}/ present` });
 }
 
-/** Pages from the sitemap when it is usable, else from a crawl; seed pages always come first. */
 async function discoverPages(deps: ScoutDeps, baseUrl: string): Promise<PageRecord[]> {
   const { target, config, log } = deps;
   let fromSitemap: string[] = [];
@@ -99,10 +95,7 @@ function handoff(deps: ScoutDeps, baseUrl: string, skipped: boolean): ScoutHando
   return { role: "scout", target: deps.target.name, baseUrl, pageCount: pages.length, sources, skipped };
 }
 
-/**
- * The Scout: builds and serves the target, then finds the pages to audit and records them in the ledger.
- * Idempotent: a target the ledger shows as scouted is not built or crawled again.
- */
+/** Safe to repeat: a target the ledger shows as scouted is not built or crawled again. */
 export async function runScout(deps: ScoutDeps): Promise<ScoutHandoff> {
   const { target, ledger, log } = deps;
   const record = ledger.snapshot().targets[target.name];

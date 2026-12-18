@@ -41,7 +41,6 @@ function attemptsAfter(issue: Issue, to: IssueState): number {
   return issue.attempts;
 }
 
-/** Returns the issue moved to `to`; throws on a move the state machine does not allow. */
 export function transitionIssue(issue: Issue, to: IssueState, at: string, reason?: string): Issue {
   if (!canTransition(issue.state, to)) {
     throw new Error(`Issue ${issue.id}: cannot move from ${issue.state} to ${to}`);
@@ -56,8 +55,8 @@ export function transitionIssue(issue: Issue, to: IssueState, at: string, reason
 }
 
 /**
- * Moves the issues with `ids` to `to` and applies `fields`. An issue already in `to` keeps its state
- * (except `fixing`, which counts a new attempt), so replaying a step after a crash moves nothing twice.
+ * An issue already in `to` keeps its state (except `fixing`, which counts a new attempt), so replaying
+ * a step after a crash moves nothing twice.
  */
 export function moveIssues(
   draft: Ledger,
@@ -77,11 +76,7 @@ export function issueId(candidate: IssueCandidate): string {
   return stableId(candidate.target, candidate.kind, candidate.rule, candidate.key ?? candidate.selector);
 }
 
-/**
- * Adds a finding to the ledger, or merges its pages into the existing issue with the same id.
- * Re-auditing a page therefore never duplicates an issue or resets its state.
- * Returns true when a new issue was added.
- */
+/** Merges into the issue with the same id, so re-auditing a page never duplicates an issue or resets its state. */
 export function upsertIssue(ledger: Ledger, candidate: IssueCandidate, at: string): boolean {
   const id = issueId(candidate);
   const existing = ledger.issues.find((issue) => issue.id === id);
@@ -119,7 +114,6 @@ export function emptyTargetRecord(name: string): TargetRecord {
   };
 }
 
-/** The record for a target, created on first use. */
 export function targetRecord(ledger: Ledger, name: string): TargetRecord {
   ledger.targets[name] ??= emptyTargetRecord(name);
   return ledger.targets[name];
@@ -129,12 +123,11 @@ export function stageIndex(stage: TargetStage): number {
   return TARGET_STAGES.indexOf(stage);
 }
 
-/** True when the target has reached `stage` or a later one. */
 export function reached(record: TargetRecord, stage: TargetStage): boolean {
   return stageIndex(record.stage) >= stageIndex(stage);
 }
 
-/** Moves a target forward to `stage`; never moves it backwards. */
+/** Never moves backwards, so a replayed step cannot undo progress. */
 export function advanceStage(record: TargetRecord, stage: TargetStage, at: string): void {
   if (reached(record, stage)) return;
   record.stage = stage;

@@ -7,7 +7,6 @@ export function newLedger(runId: string, startedAt: string): Ledger {
   return { version: 1, runId, startedAt, endedAt: null, resumes: [], targets: {}, issues: [] };
 }
 
-/** Reads and validates a ledger file; undefined when the file does not exist. */
 export async function readLedger(path: string): Promise<Ledger | undefined> {
   let text: string;
   try {
@@ -21,7 +20,7 @@ export async function readLedger(path: string): Promise<Ledger | undefined> {
   return parsed.data;
 }
 
-/** Removes temp files a crash mid-write left behind; the renamed ledger is always the last good one. */
+/** Temp files are only left by a crash mid-write; the renamed ledger is always the last good one. */
 export async function removeStaleTempFiles(path: string): Promise<string[]> {
   const dir = dirname(path);
   const prefix = `.${basename(path)}.tmp-`;
@@ -30,10 +29,7 @@ export async function removeStaleTempFiles(path: string): Promise<string[]> {
   return stale;
 }
 
-/**
- * The ledger on disk and in memory. Every change goes through `update`, which applies the change to a
- * copy, validates it and writes it atomically. Writes are queued, so they land one at a time, in order.
- */
+/** Every change is validated and written atomically; writes are queued so they land one at a time, in order. */
 export class LedgerStore {
   private queue: Promise<void> = Promise.resolve();
 
@@ -43,7 +39,6 @@ export class LedgerStore {
     readonly resumed: boolean,
   ) {}
 
-  /** Opens the ledger at `path`, creating it when absent. */
   static async open(path: string, runId: string, now: string): Promise<LedgerStore> {
     await mkdir(dirname(path), { recursive: true });
     await removeStaleTempFiles(path);
@@ -53,12 +48,11 @@ export class LedgerStore {
     return store;
   }
 
-  /** A deep copy of the current ledger. */
   snapshot(): Ledger {
     return structuredClone(this.current);
   }
 
-  /** Applies `change` to a copy of the ledger, validates it and saves it. Resolves once it is on disk. */
+  /** Resolves once the change is on disk. */
   update(change: (draft: Ledger) => void): Promise<Ledger> {
     const run = async (): Promise<Ledger> => {
       const draft = structuredClone(this.current);

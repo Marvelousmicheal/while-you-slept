@@ -8,7 +8,6 @@ import { reportPage } from "./reportPage.js";
 import { imageContentType, resolveInside, screenshotPath } from "./safePath.js";
 import type { SseHub } from "./sse.js";
 
-/** The dashboard's static files: one page, its stylesheet and its script. */
 export const ASSETS_DIR = fileURLToPath(new URL("./public/", import.meta.url));
 
 const ASSETS: Readonly<Record<string, { file: string; type: string }>> = {
@@ -50,7 +49,7 @@ function notFound(res: ServerResponse): void {
   send(res, 404, TEXT, "Not found");
 }
 
-/** Streams a file opened read-only; a file that vanished answers 404. */
+/** A file that vanished between listing and reading answers 404. */
 function sendFile(res: ServerResponse, path: string, type: string): void {
   const stream = createReadStream(path, { flags: "r" });
   stream.once("open", () => {
@@ -78,7 +77,6 @@ async function serveScreenshot(res: ServerResponse, screenshotsDir: string, rest
   sendFile(res, file, type);
 }
 
-/** The morning report rendered as HTML; 404 until the crew has written it. */
 async function serveReport(res: ServerResponse, { reader }: WatchServerDeps): Promise<void> {
   let markdown: string;
   try {
@@ -107,7 +105,7 @@ async function route(req: IncomingMessage, res: ServerResponse, deps: WatchServe
   notFound(res);
 }
 
-/** The dashboard's HTTP server. It only reads the run folder, through `deps.reader` and read-only streams. */
+/** Only reads the run folder, through `deps.reader` and read-only streams. */
 export function createWatchServer(deps: WatchServerDeps): Server {
   const assets = loadAssets(deps.assetsDir ?? ASSETS_DIR);
   return createServer((req, res) => {

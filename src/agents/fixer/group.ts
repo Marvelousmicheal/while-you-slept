@@ -13,7 +13,6 @@ export interface IssueGroup {
   issues: Issue[];
 }
 
-/** Issues with a guessed file group by that file; the rest group by rule. */
 export function groupKey(issue: Issue): string {
   return issue.sourceFile?.path ?? `rule:${issue.rule}`;
 }
@@ -27,7 +26,7 @@ function slugify(text: string): string {
     .replace(/-+$/, "");
 }
 
-/** A readable, stable slug: the file's base name (or the rule) plus a short hash of the full key. */
+/** The hash keeps two files with the same base name on different branches. */
 export function shortSlug(key: string): string {
   const name = key.startsWith("rule:") ? key.slice(5) : (key.split("/").pop() ?? key).replace(/\.[^.]+$/, "");
   const readable = slugify(name) || "issues";
@@ -42,7 +41,6 @@ function worstImpact(issues: readonly Issue[]): number {
   return Math.max(...issues.map((issue) => IMPACTS.indexOf(issue.impact)));
 }
 
-/** The target's issues in `states`, grouped by source file, most severe group first. */
 export function groupIssues(issues: readonly Issue[], target: string, states: readonly IssueState[] = FIXABLE_STATES): IssueGroup[] {
   const byKey = new Map<string, Issue[]>();
   for (const issue of issues) {

@@ -45,7 +45,6 @@ function repoOf(deps: FixerDeps): Git {
   return { run: deps.run, cwd: deps.target.folder };
 }
 
-/** The group as it is in the ledger now. */
 export function refreshGroup(deps: Pick<FixerDeps, "ledger">, group: IssueGroup): IssueGroup {
   const issues = deps.ledger.snapshot().issues.filter((issue) => group.issues.some((old) => old.id === issue.id));
   return { ...group, issues };
@@ -65,7 +64,7 @@ function failureReason(outcome: SubagentOutcome, timeoutMs: number): string {
   return `Tirion exited with code ${outcome.exitCode}: ${trimOutput(outcome.output, 500)}`;
 }
 
-/** One Tirion run on the group's branch; the attempt is committed locally so the next group starts clean. */
+/** The attempt is committed locally so the next group starts from a clean tree. */
 async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
   const { target, config, log } = deps;
   const repo = repoOf(deps);
@@ -103,10 +102,6 @@ async function park(deps: FixerDeps, group: IssueGroup, label: string): Promise<
   await checkout(repo, BASE_BRANCH);
 }
 
-/**
- * Runs Tirion on one group until it produces a change or the attempts run out, then records the
- * outcome: `verifying` for the Gatekeeper, `needs_human`, or back to `assigned` on a usage limit.
- */
 export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
   await assertCleanFor(repoOf(deps), start.branch);
   let group = start;
@@ -139,7 +134,6 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
   }
 }
 
-/** The Fixer: hands each issue group to Tirion on its own branch, up to `maxFixes` groups per run. */
 export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
   const { target, log } = deps;
   const groups = groupIssues(deps.ledger.snapshot().issues, target.name);

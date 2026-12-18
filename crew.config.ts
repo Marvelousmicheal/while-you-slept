@@ -1,9 +1,6 @@
 import type { CrewConfigInput } from "./src/config/schema.js";
 
-/**
- * The crew's targets and limits. Commands come from docs/PLAN.md.
- * Phase 1 audits confs.tech only; theSVG and KanaDojo are listed but disabled until phase 3.
- */
+// Commands come from docs/PLAN.md. theSVG and KanaDojo stay disabled until phase 3.
 const config: CrewConfigInput = {
   model: "anthropic:claude-haiku-5-5",
   pageCap: 40,

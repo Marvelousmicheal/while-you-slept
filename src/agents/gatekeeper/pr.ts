@@ -34,7 +34,6 @@ function issueRow(issue: Issue): string {
   return `| ${rule} | ${issue.kind} | ${issue.impact} | ${issue.pages.map((p) => `\`${p}\``).join(", ")} | \`${cell(issue.selector)}\` | present | fixed |`;
 }
 
-/** The PR body: what was fixed, a before/after table, and how it was checked. */
 export function prBody(group: IssueGroup, scores: readonly ScoreRow[], checks: readonly string[]): string {
   const lines = [
     "While You Slept, the overnight accessibility and SEO crew, found and fixed these issues.",

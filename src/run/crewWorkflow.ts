@@ -80,7 +80,6 @@ export const gatekeeperHandoffSchema = z.object({
 
 const toolInput = z.object({ target: z.string().min(1), handoff: z.unknown().optional() }).loose();
 
-/** Reads and checks a handoff; a handoff for another target or from the wrong role is refused. */
 export function acceptHandoff<T extends { target: string }>(schema: z.ZodType<T>, raw: unknown, target: string, from: string): T {
   const parsed = schema.safeParse(raw);
   if (!parsed.success) throw new Error(`Refused handoff from ${from}: ${parsed.error.message}`);
@@ -99,7 +98,7 @@ const INPUT_SCHEMA: JsonObject = {
   additionalProperties: true,
 };
 
-/** The role tools, registered with an Omega tool registry. Fixer and Gatekeeper get the longer `fixStepMs`. */
+/** Fixer and Gatekeeper run Tirion, so they get the longer `fixStepMs`. */
 export function crewTools(roles: CrewRoles, stepTimeoutMs: number, fixStepMs = stepTimeoutMs): ToolRegistry {
   const registry = new ToolRegistry();
   const define = (name: string, description: string, run: (target: string, handoff: unknown) => Promise<object>, timeoutMs = stepTimeoutMs): void => {
@@ -145,7 +144,6 @@ export function crewTools(roles: CrewRoles, stepTimeoutMs: number, fixStepMs = s
   return registry;
 }
 
-/** The workflow graph: each role's output is the next role's `handoff` argument. */
 export function crewWorkflow(): AgentWorkflow {
   return defineWorkflow({
     id: CREW_WORKFLOW_ID,
