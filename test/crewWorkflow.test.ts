@@ -1,11 +1,15 @@
 import { AgentWorkflowRunner, OmegaRuntime, type AgentWorkflowCheckpoint } from "@future-agi/omega-core";
 import { describe, expect, it } from "vitest";
 import type { AuditorHandoff } from "../src/agents/auditor/index.js";
+import type { FixerHandoff } from "../src/agents/fixer/index.js";
+import type { GatekeeperHandoff } from "../src/agents/gatekeeper/index.js";
 import type { ScoutHandoff } from "../src/agents/scout/index.js";
-import { acceptHandoff, crewTools, crewWorkflow, scoutHandoffSchema, type CrewRoles } from "../src/run/crewWorkflow.js";
+import { acceptHandoff, crewTools, crewWorkflow, fixerHandoffSchema, scoutHandoffSchema, type CrewRoles } from "../src/run/crewWorkflow.js";
 
 const SCOUT: ScoutHandoff = { role: "scout", target: "site", baseUrl: "http://localhost:1", pageCount: 2, sources: { seed: 1, sitemap: 1, crawl: 0 }, skipped: false };
 const AUDITOR: AuditorHandoff = { role: "auditor", target: "site", pagesTotal: 2, pagesAuditedNow: 2, pagesFailed: 0, issues: { a11y: 3, seo: 1 }, newIssues: 4, skipped: false };
+const FIXER: FixerHandoff = { role: "fixer", target: "site", groupsReady: 1, groupsFailed: 0, groupsLeft: 0, usageLimited: false, skipped: false };
+const GATEKEEPER: GatekeeperHandoff = { role: "gatekeeper", target: "site", groupsChecked: 1, prsOpened: 1, needsHuman: 0, held: 0, usageLimited: false, skipped: false };
 
 function fakeRoles(calls: string[], received: unknown[]): CrewRoles {
   return {
@@ -18,9 +22,19 @@ function fakeRoles(calls: string[], received: unknown[]): CrewRoles {
       received.push(fromScout);
       return Promise.resolve(AUDITOR);
     },
-    reporter: (target, fromAuditor) => {
-      calls.push(`reporter:${target}`);
+    fixer: (target, fromAuditor) => {
+      calls.push(`fixer:${target}`);
       received.push(fromAuditor);
+      return Promise.resolve(FIXER);
+    },
+    gatekeeper: (target, fromFixer) => {
+      calls.push(`gatekeeper:${target}`);
+      received.push(fromFixer);
+      return Promise.resolve(GATEKEEPER);
+    },
+    reporter: (target, fromGatekeeper) => {
+      calls.push(`reporter:${target}`);
+      received.push(fromGatekeeper);
       return Promise.resolve({ role: "reporter" as const, target, reportPath: "r.md", issues: 4 });
     },
   };
@@ -36,13 +50,13 @@ function runner(roles: CrewRoles, checkpoints: AgentWorkflowCheckpoint[]): Agent
 }
 
 describe("crew workflow", () => {
-  it("runs scout, auditor and reporter in order, passing each handoff on", async () => {
+  it("runs scout, auditor, fixer, gatekeeper and reporter in order, passing each handoff on", async () => {
     const calls: string[] = [];
     const received: unknown[] = [];
     const out = await runner(fakeRoles(calls, received), []).run(crewWorkflow(), { input: { target: "site" } });
     expect(out.status).toBe("succeeded");
-    expect(calls).toEqual(["scout:site", "auditor:site", "reporter:site"]);
-    expect(received).toEqual([SCOUT, AUDITOR]);
+    expect(calls).toEqual(["scout:site", "auditor:site", "fixer:site", "gatekeeper:site", "reporter:site"]);
+    expect(received).toEqual([SCOUT, AUDITOR, FIXER, GATEKEEPER]);
     expect(out.output).toMatchObject({ role: "reporter", target: "site" });
   });
 
@@ -56,7 +70,7 @@ describe("crew workflow", () => {
     const received: unknown[] = [];
     const out = await runner(fakeRoles(calls, received), []).resume(crewWorkflow(), { input: { target: "site" } }, { checkpoint: afterScout });
     expect(out.status).toBe("succeeded");
-    expect(calls).toEqual(["auditor:site", "reporter:site"]);
+    expect(calls).toEqual(["auditor:site", "fixer:site", "gatekeeper:site", "reporter:site"]);
     expect(received[0]).toEqual(SCOUT);
   });
 
@@ -66,6 +80,15 @@ describe("crew workflow", () => {
     const out = await runner(roles, []).run(crewWorkflow(), { input: { target: "site" } });
     expect(out.status).toBe("failed");
   });
+
+  it("stops before the Gatekeeper when the Fixer hands over the wrong thing", async () => {
+    const calls: string[] = [];
+    const roles = fakeRoles(calls, []);
+    roles.fixer = () => Promise.resolve({ ...FIXER, role: "auditor" } as unknown as FixerHandoff);
+    const out = await runner(roles, []).run(crewWorkflow(), { input: { target: "site" } });
+    expect(out.status).toBe("failed");
+    expect(calls).not.toContain("gatekeeper:site");
+  });
 });
 
 describe("acceptHandoff", () => {
@@ -73,5 +96,7 @@ describe("acceptHandoff", () => {
     expect(acceptHandoff(scoutHandoffSchema, SCOUT, "site", "scout")).toEqual(SCOUT);
     expect(() => acceptHandoff(scoutHandoffSchema, AUDITOR, "site", "scout")).toThrow(/Refused handoff from scout/);
     expect(() => acceptHandoff(scoutHandoffSchema, SCOUT, "other", "scout")).toThrow(/is for site, not other/);
+    expect(acceptHandoff(fixerHandoffSchema, FIXER, "site", "fixer")).toEqual(FIXER);
+    expect(() => acceptHandoff(fixerHandoffSchema, AUDITOR, "site", "fixer")).toThrow(/Refused handoff from fixer/);
   });
 });

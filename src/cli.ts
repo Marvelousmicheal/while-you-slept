@@ -1,4 +1,4 @@
-import { Command } from "commander";
+import { Command, InvalidArgumentError } from "commander";
 import { writeReport } from "./agents/reporter/index.js";
 import { loadConfig } from "./config/load.js";
 import { ISSUE_STATES, IMPACTS, type Ledger } from "./ledger/schema.js";
@@ -31,6 +31,12 @@ function printStatus(ledger: Ledger): void {
   }
 }
 
+function parseMaxFixes(value: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) throw new InvalidArgumentError("must be a whole number, 0 or more");
+  return n;
+}
+
 const program = new Command()
   .name("crew")
   .description("While You Slept: an overnight crew that audits, fixes and verifies accessibility and SEO issues.");
@@ -39,8 +45,10 @@ program
   .command("run")
   .description("Run (or resume) tonight's crew on the enabled targets.")
   .option("-t, --target <name>", "run one target only")
-  .action(async (options: { target?: string }) => {
-    process.exitCode = await runCrew(loadConfig(), options.target);
+  .option("--max-fixes <n>", "fix at most this many issue groups in this run", parseMaxFixes)
+  .option("--no-pr", "stop after the Gatekeeper's checks: no push, no pull request")
+  .action(async (options: { target?: string; maxFixes?: number; pr: boolean }) => {
+    process.exitCode = await runCrew(loadConfig(), { target: options.target, maxFixes: options.maxFixes, noPr: !options.pr });
   });
 
 program
