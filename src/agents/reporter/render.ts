@@ -1,4 +1,6 @@
 import { IMPACTS, type Issue, type Ledger, type TargetRecord } from "../../ledger/schema.js";
+import { pathSlug } from "../../util/hash.js";
+import { countPullRequests } from "../../ledger/transitions.js";
 import { formatDuration } from "../../util/time.js";
 
 const IMPACT_ORDER = [...IMPACTS].reverse();
@@ -80,13 +82,47 @@ function stateSection(title: string, issues: readonly Issue[], line: (issue: Iss
   return [`## ${title}`, "", ...(issues.length === 0 ? ["None yet."] : issues.map(line)), ""];
 }
 
+function sonarCell(issue: Issue): string {
+  return issue.sonar ? `${issue.sonar.status}: ${cell(issue.sonar.detail)}` : "not checked";
+}
+
+function screenshotsCell(issue: Issue, ledger: Ledger): string {
+  const path = issue.pages[0];
+  const before = ledger.targets[issue.target]?.pages.find((p) => p.path === path)?.screenshot;
+  if (!path || !before || !issue.branch) return "";
+  const slug = issue.branch.split("/").pop() ?? "";
+  return `[before](${before}) / [after](screenshots/${issue.target}/after/${slug}/${pathSlug(path)}.png)`;
+}
+
+/** One row per pull request, with its Sonar result. */
+function fixesSection(ledger: Ledger): string[] {
+  const byPr = new Map<string, Issue[]>();
+  for (const issue of ledger.issues) if (issue.prUrl) byPr.set(issue.prUrl, [...(byPr.get(issue.prUrl) ?? []), issue]);
+  if (byPr.size === 0) return ["## Fixes opened as pull requests", "", "None yet.", ""];
+  const lines = ["## Fixes opened as pull requests", "", "| Target | Rules fixed | Source file | Pull request | Sonar | Attempts | Screenshots |", "|---|---|---|---|---|---|---|"];
+  for (const [url, issues] of byPr) {
+    const first = issues[0];
+    if (!first) continue;
+    const rules = [...new Set(issues.map((i) => i.rule))].sort().join(", ");
+    const file = first.sourceFile ? `\`${first.sourceFile.path}\`` : "unknown";
+    const attempts = Math.max(...issues.map((i) => i.attempts));
+    lines.push(`| ${first.target} | ${rules} | ${file} | [#${url.split("/").pop() ?? ""}](${url}) | ${sonarCell(first)} | ${attempts} | ${screenshotsCell(first, ledger)} |`);
+  }
+  return [...lines, ""];
+}
+
+function humanLine(issue: Issue): string {
+  const pr = issue.prUrl ? ` (PR: ${issue.prUrl})` : "";
+  return `- ${issue.rule} on ${issue.target}${issue.sourceFile ? ` in \`${issue.sourceFile.path}\`` : ""}: ${issue.reason ?? ""}${pr}`;
+}
+
 /** The morning report, built from the ledger alone. */
 export function renderReport(ledger: Ledger, order: readonly string[], generatedAt: string): string {
   const names = [...order.filter((n) => ledger.targets[n]), ...Object.keys(ledger.targets).filter((n) => !order.includes(n))];
   const records = names.map((n) => ledger.targets[n]).filter((r): r is TargetRecord => r !== undefined);
   const pages = records.reduce((sum, r) => sum + r.pages.filter((p) => p.audited && !p.error).length, 0);
   const a11y = ledger.issues.filter((i) => i.kind === "a11y").length;
-  const prs = ledger.issues.filter((i) => i.state === "pr_opened");
+  const prs = countPullRequests(ledger.issues);
   const human = ledger.issues.filter((i) => i.state === "needs_human");
   const end = ledger.endedAt ?? generatedAt;
   const lines = [
@@ -94,7 +130,7 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
     "",
     "Good morning. Here is what happened while you were asleep.",
     "",
-    `**${plural(pages, "page")} audited on ${plural(records.length, "site")}: ${plural(ledger.issues.length, "issue")} found (${a11y} accessibility, ${ledger.issues.length - a11y} SEO), ${plural(prs.length, "pull request")} opened, ${human.length} need a human.**`,
+    `**${plural(pages, "page")} audited on ${plural(records.length, "site")}: ${plural(ledger.issues.length, "issue")} found (${a11y} accessibility, ${ledger.issues.length - a11y} SEO), ${plural(prs, "pull request")} opened, ${human.length} need a human.**`,
     "",
     `- Started: ${ledger.startedAt}`,
     `- ${ledger.endedAt ? "Ended" : "Report written"}: ${end}`,
@@ -104,7 +140,7 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
     "",
   ];
   for (const record of records) lines.push(...targetSection(record, ledger.issues.filter((i) => i.target === record.name)));
-  lines.push(...stateSection("Fixes opened as pull requests", prs, (i) => `- ${i.rule} on ${i.target}: ${i.prUrl ?? ""}`));
-  lines.push(...stateSection("Needs a human", human, (i) => `- ${i.rule} on ${i.target}: ${i.reason ?? ""}`));
+  lines.push(...fixesSection(ledger));
+  lines.push(...stateSection("Needs a human", human, humanLine));
   return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
 }

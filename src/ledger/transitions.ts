@@ -22,6 +22,11 @@ const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
   needs_human: [],
 };
 
+/** Several issues fixed in one group share one PR, so PRs are counted by URL. */
+export function countPullRequests(issues: readonly Issue[]): number {
+  return new Set(issues.filter((issue) => issue.state === "pr_opened").map((issue) => issue.prUrl ?? issue.id)).size;
+}
+
 export function isTerminal(state: IssueState): boolean {
   return TERMINAL_STATES.includes(state);
 }

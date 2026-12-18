@@ -8,7 +8,7 @@ import {
   type TargetRecord,
   type TargetStage,
 } from "../ledger/schema.js";
-import { reached } from "../ledger/transitions.js";
+import { countPullRequests, reached } from "../ledger/transitions.js";
 import type { TimelineMarker } from "./logEntries.js";
 import { ruleTitle } from "./ruleTitles.js";
 
@@ -213,7 +213,7 @@ function summarize(targets: readonly TargetView[], issues: readonly Issue[]): Su
     pagesTotal: targets.reduce((sum, t) => sum + t.pagesTotal, 0),
     issues: issues.length,
     fixed: issues.filter((i) => i.state !== "needs_human" && i.history.some((h) => h.state === "verifying")).length,
-    prsOpened: issues.filter((issue) => issue.state === "pr_opened").length,
+    prsOpened: countPullRequests(issues),
     needsHuman: issues.filter((issue) => issue.state === "needs_human").length,
   };
 }

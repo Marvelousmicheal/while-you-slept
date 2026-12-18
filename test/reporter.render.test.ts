@@ -48,6 +48,23 @@ describe("renderReport", () => {
     expect(report).toContain("- [`/`](screenshots/site/index.png)");
   });
 
+  it("lists fixes with PR links, Sonar results and screenshots, and the needs-a-human reasons", () => {
+    const l = ledger();
+    const [fixed, stuck] = l.issues;
+    if (!fixed || !stuck) throw new Error("no issues");
+    Object.assign(fixed, {
+      state: "pr_opened", branch: "night-shift/site/logo-abc123", prUrl: "https://github.com/me/site/pull/4", attempts: 1,
+      sonar: { status: "passed", detail: "quality gate passed", at: START },
+    });
+    Object.assign(stuck, { state: "needs_human", reason: "Gatekeeper: tests failed" });
+    const text = renderReport(l, ["site"], "2026-12-18T06:00:00.000Z");
+    expect(text).toContain("1 pull request opened, 1 need a human.");
+    expect(text).toContain(
+      "| site | image-alt | `src/Logo.tsx` | [#4](https://github.com/me/site/pull/4) | passed: quality gate passed | 1 | [before](screenshots/site/index.png) / [after](screenshots/site/after/logo-abc123/index.png) |",
+    );
+    expect(text).toContain("- seo-h1-missing on site: Gatekeeper: tests failed");
+  });
+
   it("shows empty fix and needs-human sections in phase 1", () => {
     expect(report).toMatch(/## Fixes opened as pull requests\n\nNone yet\.\n\n## Needs a human\n\nNone yet\.\n$/);
   });
