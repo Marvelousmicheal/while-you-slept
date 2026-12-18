@@ -129,4 +129,17 @@ describe("watch server", () => {
     expect((await fetch(watch.url, { method: "POST" })).status).toBe(405);
     expect((await fetch(`${watch.url}report`)).status).toBe(404);
   });
+
+  it("serves the morning report as escaped, styled HTML once it exists", async () => {
+    const { watch, runsDir } = await serveRun();
+    writeFileSync(runPaths(runsDir, "2026-12-17").report, "# Morning report: 2026-12-17\n\n<script>x</script> **7 issues**\n");
+    const report = await fetch(`${watch.url}report`);
+    expect(report.status).toBe(200);
+    expect(report.headers.get("content-type")).toMatch(/text\/html/);
+    const html = await report.text();
+    expect(html).toContain('<h1 id="morning-report-2026-12-17">Morning report: 2026-12-17</h1>');
+    expect(html).toContain("&lt;script&gt;x&lt;/script&gt; <strong>7 issues</strong>");
+    expect(html).toContain('<link rel="stylesheet" href="/dashboard.css">');
+    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+  });
 });

@@ -1,9 +1,10 @@
 import { createReadStream, readFileSync } from "node:fs";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunReader } from "./reader.js";
+import { reportPage } from "./reportPage.js";
 import { imageContentType, resolveInside, screenshotPath } from "./safePath.js";
 import type { SseHub } from "./sse.js";
 
@@ -14,8 +15,10 @@ const ASSETS: Readonly<Record<string, { file: string; type: string }>> = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
   "/dashboard.css": { file: "dashboard.css", type: "text/css; charset=utf-8" },
   "/dashboard.js": { file: "dashboard.js", type: "text/javascript; charset=utf-8" },
+  "/favicon.svg": { file: "favicon.svg", type: "image/svg+xml" },
 };
 
+const HTML = "text/html; charset=utf-8";
 const TEXT = "text/plain; charset=utf-8";
 const SCREENSHOTS_PREFIX = "/screenshots/";
 
@@ -75,6 +78,17 @@ async function serveScreenshot(res: ServerResponse, screenshotsDir: string, rest
   sendFile(res, file, type);
 }
 
+/** The morning report rendered as HTML; 404 until the crew has written it. */
+async function serveReport(res: ServerResponse, { reader }: WatchServerDeps): Promise<void> {
+  let markdown: string;
+  try {
+    markdown = await readFile(reader.paths.report, { encoding: "utf8", flag: "r" });
+  } catch {
+    return notFound(res);
+  }
+  send(res, 200, HTML, reportPage(reader.paths.runId, markdown));
+}
+
 function openEvents(res: ServerResponse, { reader, hub }: WatchServerDeps): void {
   const log = { reset: true, entries: reader.recent() };
   hub.add(res, [hub.message("state", reader.view()), hub.message("log", log)]);
@@ -86,7 +100,7 @@ async function route(req: IncomingMessage, res: ServerResponse, deps: WatchServe
   const asset = assets.get(pathname);
   if (asset) return send(res, 200, asset.type, asset.body);
   if (pathname === "/events") return openEvents(res, deps);
-  if (pathname === "/report") return sendFile(res, deps.reader.paths.report, TEXT);
+  if (pathname === "/report") return serveReport(res, deps);
   if (pathname.startsWith(SCREENSHOTS_PREFIX)) {
     return serveScreenshot(res, deps.reader.paths.screenshots, pathname.slice(SCREENSHOTS_PREFIX.length));
   }
