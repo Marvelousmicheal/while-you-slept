@@ -1,4 +1,5 @@
 // The Night Shift dashboard: renders the state and log the watch server pushes over Server-Sent Events.
+// Read-only: it never sends anything back. Text always goes into the page as text, never as HTML.
 
 const ISSUE_COLUMNS = [
   ["found", "Found"],
@@ -10,13 +11,25 @@ const ISSUE_COLUMNS = [
 ];
 const COLUMN_LABELS = new Map(ISSUE_COLUMNS);
 const STATUS_LABELS = { live: "Live", idle: "Idle", finished: "Finished" };
+const STEP_LABELS = { scouting: "Scout", auditing: "Audit", fixing: "Fix", verifying: "Verify", done: "Done" };
+const STEP_STATES = { done: "Done", current: "In progress", skipped: "Skipped", pending: "Pending" };
+const ROW_LABELS = { resume: "Resume", handoff: "Handoff" };
 const ANNOUNCE_EVERY_MS = 15_000;
 const MAX_LOG_ROWS = 300;
+const NUMBER_TWEEN_MS = 500;
+const FLIP_MS = 450;
+const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICON_PATHS = { check: "M3.5 8.5l3 3 6-7", cross: "M4.5 4.5l7 7M11.5 4.5l-7 7", dash: "M4.5 8h7" };
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const app = {
   view: null,
   columns: new Map(),
   cards: new Map(),
+  targetsKey: "",
+  timelineKey: "",
   galleryKey: "",
   agents: new Set(),
   pending: { lines: 0, latest: "", moves: [] },
@@ -38,106 +51,243 @@ function el(tag, props = {}, children = []) {
   return node;
 }
 
+function hidden(text) {
+  return el("span", { className: "visually-hidden", text });
+}
+
+/** A small stroked icon; always decorative, so the text next to it carries the meaning. */
+function icon(name) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", ICON_PATHS[name]);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
+}
+
 function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-function formatDuration(ms) {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const pad = (n) => String(n).padStart(2, "0");
-  const hours = Math.floor(total / 3600);
-  const minutes = pad(Math.floor((total % 3600) / 60));
-  return hours > 0 ? `${hours}h ${minutes}m ${pad(total % 60)}s` : `${minutes}m ${pad(total % 60)}s`;
+function isWebUrl(url) {
+  return typeof url === "string" && /^https?:\/\//.test(url);
 }
 
-// Header ---------------------------------------------------------------------------------------------
+function formatDuration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+  return `${seconds}s`;
+}
+
+function timeOfDay(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function runDateText(runId) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(runId);
+  if (!match) return runId;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+}
+
+function isFinished(view) {
+  return view.status === "finished" && view.finishedAt !== null;
+}
+
+/** The run's end on the clock: when it finished, else now. */
+function runEnd(view) {
+  return isFinished(view) ? Date.parse(view.finishedAt) : Date.now();
+}
+
+/** Moves a number to its new value, easing over half a second unless motion is reduced. */
+function setNumber(node, to) {
+  const from = Number(node.dataset.value ?? 0);
+  node.dataset.value = String(to);
+  if (from === to || reducedMotion.matches) {
+    node.textContent = String(to);
+    return;
+  }
+  const started = performance.now();
+  const step = (now) => {
+    if (node.dataset.value !== String(to)) return;
+    const t = Math.min(1, (now - started) / NUMBER_TWEEN_MS);
+    node.textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Header and stat tiles ------------------------------------------------------------------------------
+
+function clockText(view) {
+  if (!view.startedAt) return "Waiting for the ledger";
+  const took = formatDuration(runEnd(view) - Date.parse(view.startedAt));
+  if (isFinished(view)) return `Finished at ${timeOfDay(view.finishedAt)}, took ${took}`;
+  return `Started ${timeOfDay(view.startedAt)} · Running ${took}`;
+}
 
 function renderHeader(view) {
-  const s = view.summary;
-  byId("run-date").textContent = view.runId;
+  const date = byId("run-date");
+  date.textContent = runDateText(view.runId);
+  date.setAttribute("datetime", view.runId);
   byId("footer-run").textContent = view.runId;
-  byId("summary").textContent =
-    `${plural(s.sites, "site")} · ${s.pagesAudited} of ${s.pagesTotal} pages audited · ` +
-    `${plural(s.issues, "issue")} found · ${plural(s.prsOpened, "PR")} opened · ${s.needsHuman} need a human`;
-  byId("report-link").textContent = view.reportAvailable ? "Morning report" : "Morning report (not written yet)";
-}
-
-function tick() {
-  const view = app.view;
-  if (view?.startedAt) {
-    const end = view.status === "finished" && view.finishedAt ? Date.parse(view.finishedAt) : Date.now();
-    byId("run-time").textContent = formatDuration(end - Date.parse(view.startedAt));
+  const report = byId("report-link");
+  if (view.reportAvailable) {
+    report.setAttribute("href", "/report");
+    report.removeAttribute("aria-disabled");
+    report.textContent = "Morning report";
+  } else {
+    report.removeAttribute("href");
+    report.setAttribute("aria-disabled", "true");
+    report.textContent = "Report not written yet";
   }
-  if (view) {
-    byId("status").dataset.live = String(view.status === "live");
-    byId("status-text").textContent = STATUS_LABELS[view.status];
+}
+
+function renderStats(summary) {
+  for (const node of document.querySelectorAll("[data-stat]")) setNumber(node, summary[node.dataset.stat] ?? 0);
+  byId("stat-pages-total").textContent = `of ${summary.pagesTotal}`;
+  for (const node of document.querySelectorAll(".stat[data-good]")) {
+    const value = summary[node.querySelector("[data-stat]").dataset.stat];
+    node.dataset.tone = value > 0 ? "ok" : "quiet";
   }
-  flushAnnouncement();
+  const needsHuman = summary.needsHuman > 0;
+  byId("stat-needs-human").dataset.tone = needsHuman ? "human" : "quiet";
+  byId("stat-needs-human-note").textContent = needsHuman ? "Waiting for you" : "All clear";
 }
 
-// Announcements: polite, and at most one every ANNOUNCE_EVERY_MS ----------------------------------
+// Night timeline -------------------------------------------------------------------------------------
 
-function flushAnnouncement() {
-  const { lines, latest, moves } = app.pending;
-  if ((lines === 0 && moves.length === 0) || Date.now() - app.lastAnnouncedAt < ANNOUNCE_EVERY_MS) return;
-  const parts = moves.length > 3 ? [`${moves.length} issues changed state.`] : [...moves];
-  if (lines > 0) parts.push(`${plural(lines, "new log line")}. Latest: ${latest}`);
-  byId("announcer").textContent = parts.join(" ");
-  app.pending = { lines: 0, latest: "", moves: [] };
-  app.lastAnnouncedAt = Date.now();
+function markerText(marker) {
+  return marker.target ? `${marker.target}: ${marker.label}` : marker.label;
 }
 
-// Target cards ---------------------------------------------------------------------------------------
-
-function stepList(steps) {
-  const items = steps.map(({ name, status }) =>
-    el("li", { className: `step-${status}`, "aria-current": status === "current" ? "step" : null }, [
-      name,
-      el("span", { className: "visually-hidden", text: ` (${status === "pending" ? "not started" : status})` }),
-    ]),
-  );
-  return el("ol", { className: "steps", "aria-label": "Stages" }, items);
-}
-
-function checkFact(label, result) {
-  let text = "not checked yet";
-  if (result) text = result.ok ? "✓ ok" : `✗ ${plural(result.problems.length, "problem")}: ${result.problems.join("; ")}`;
-  const className = result ? `check-${result.ok ? "ok" : "bad"}` : null;
-  return [el("dt", {}, [el("code", { text: label })]), el("dd", { className, text })];
-}
-
-function scoreFact(label, value) {
-  return [el("dt", { text: label }), el("dd", { text: value === null ? "–" : `${value} / 100` })];
-}
-
-function targetCard(target, index) {
-  const headingId = `target-${index}`;
-  const progressId = `target-${index}-progress`;
-  return el("article", { className: "card", "aria-labelledby": headingId }, [
-    el("h3", { id: headingId, text: target.name }),
-    stepList(target.steps),
-    el("p", { className: "progress-label" }, [
-      el("span", { id: progressId, text: "Pages audited" }),
-      el("span", { text: `${target.pagesAudited} of ${target.pagesTotal}` }),
-    ]),
-    el("progress", {
-      max: Math.max(target.pagesTotal, 1),
-      value: target.pagesAudited,
-      "aria-labelledby": progressId,
-      "aria-valuetext": `${target.pagesAudited} of ${target.pagesTotal} pages`,
-    }),
-    el("dl", { className: "facts" }, [
-      ...scoreFact("Average accessibility", target.a11yAverage),
-      ...scoreFact("Average SEO", target.seoAverage),
-      ...checkFact("robots.txt", target.robots),
-      ...checkFact("sitemap.xml", target.sitemap),
+function markerItem(marker) {
+  return el("li", { tabindex: 0, "data-at": marker.at, "data-kind": marker.kind }, [
+    el("span", { className: `mark mark-${marker.kind}`, "aria-hidden": "true" }),
+    el("span", { className: "marker-tip" }, [
+      el("time", { datetime: marker.at, text: timeOfDay(marker.at) }),
+      markerText(marker),
     ]),
   ]);
 }
 
-function renderTargets(targets) {
-  const cards = targets.map(targetCard);
-  byId("targets").replaceChildren(...(cards.length > 0 ? cards : [el("p", { className: "empty", text: "No targets in the ledger yet." })]));
+/** Places each marker along the bar from the run's start to its end (or now while it runs). */
+function positionMarkers(view) {
+  if (!view?.startedAt) return;
+  const start = Date.parse(view.startedAt);
+  const span = Math.max(runEnd(view) - start, 1);
+  for (const item of byId("timeline-markers").children) {
+    const pct = Math.min(100, Math.max(0, ((Date.parse(item.dataset.at) - start) / span) * 100));
+    item.style.left = `${pct}%`;
+    item.dataset.edge = pct < 12 ? "start" : pct > 88 ? "end" : "middle";
+  }
+}
+
+function renderTimeline(view) {
+  const panel = document.querySelector(".timeline");
+  panel.dataset.empty = String(!view.startedAt);
+  panel.dataset.status = view.status;
+  if (!view.startedAt) return;
+  byId("timeline-start").textContent = `Started ${timeOfDay(view.startedAt)}`;
+  byId("timeline-end").textContent = isFinished(view) ? `Finished ${timeOfDay(view.finishedAt)}` : "Now";
+  const key = JSON.stringify(view.timeline);
+  if (key !== app.timelineKey) {
+    app.timelineKey = key;
+    byId("timeline-markers").replaceChildren(...view.timeline.map(markerItem));
+  }
+  positionMarkers(view);
+}
+
+// Target cards ---------------------------------------------------------------------------------------
+
+const STEP_ICONS = { done: "check", skipped: "dash" };
+
+function stepper(steps) {
+  const items = steps.map(({ name, status }) => {
+    const glyph = STEP_ICONS[status];
+    return el("li", { className: "step", "data-status": status, "aria-current": status === "current" ? "step" : null }, [
+      el("span", { className: "step-icon", "aria-hidden": "true" }, glyph ? [icon(glyph)] : []),
+      el("span", { className: "step-name", text: STEP_LABELS[name] ?? name }),
+      el("span", { className: "step-state" }, [hidden(": "), STEP_STATES[status]]),
+    ]);
+  });
+  return el("ol", { className: "steps", "aria-label": "Stages" }, items);
+}
+
+function progressBlock(target, index) {
+  const labelId = `target-${index}-progress`;
+  const { pagesAudited: done, pagesTotal: total } = target;
+  return el("div", {}, [
+    el("p", { className: "progress-row" }, [
+      el("span", { id: labelId, text: "Pages audited" }),
+      el("strong", { className: "num", text: `pages ${done} of ${total}` }),
+    ]),
+    el("progress", { max: Math.max(total, 1), value: done, "aria-labelledby": labelId, "aria-valuetext": `${done} of ${total} pages` }),
+  ]);
+}
+
+function scoreBar(value) {
+  const fill = el("span", { className: "bar-fill" });
+  fill.style.width = `${value ?? 0}%`;
+  return el("span", { className: "bar", "aria-hidden": "true" }, [fill]);
+}
+
+function score(label, value) {
+  const text = value === null ? [el("span", { text: "–" }), el("small", { text: " not scored" })] : [String(value), el("small", { text: " / 100" })];
+  return el("div", { className: "score" }, [
+    el("dt", { text: label }),
+    el("dd", {}, [el("span", { className: "score-value num" }, text), scoreBar(value)]),
+  ]);
+}
+
+function checkRow(label, result) {
+  let state = "unknown";
+  let text = "Not checked yet";
+  if (result) {
+    state = String(result.ok);
+    text = result.ok ? "OK" : `${plural(result.problems.length, "problem")}: ${result.problems.join("; ")}`;
+  }
+  const glyph = { true: "check", false: "cross", unknown: "dash" }[state];
+  return el("li", { className: "check", "data-ok": state }, [icon(glyph), el("code", { text: label }), el("span", { className: "check-result", text })]);
+}
+
+function targetHead(target, headingId) {
+  const url = isWebUrl(target.url)
+    ? el("a", { className: "target-url", href: target.url, rel: "noopener noreferrer", text: target.url })
+    : el("span", { className: "target-url", text: "Address not known yet" });
+  return el("div", { className: "target-head" }, [el("h3", { id: headingId, text: target.name }), url]);
+}
+
+function targetCard(target, index, live) {
+  const headingId = `target-${index}`;
+  return el("article", { className: "panel target", "aria-labelledby": headingId, "data-live": String(live && target.stage !== "done") }, [
+    targetHead(target, headingId),
+    stepper(target.steps),
+    progressBlock(target, index),
+    el("dl", { className: "scores" }, [score("Accessibility", target.a11yAverage), score("SEO", target.seoAverage)]),
+    el("ul", { className: "checks", "aria-label": "Site checks" }, [checkRow("robots.txt", target.robots), checkRow("sitemap.xml", target.sitemap)]),
+  ]);
+}
+
+/** Rebuilds the cards only when they changed, so focus stays put between updates. */
+function renderTargets(view) {
+  const live = view.status === "live";
+  const key = JSON.stringify([live, view.targets.map(({ screenshots: _shots, ...rest }) => rest)]);
+  if (key === app.targetsKey) return;
+  app.targetsKey = key;
+  const cards = view.targets.map((target, index) => targetCard(target, index, live));
+  byId("targets").replaceChildren(...(cards.length > 0 ? cards : [el("p", { className: "empty panel", text: "No targets in the ledger yet." })]));
 }
 
 // Issue board ----------------------------------------------------------------------------------------
@@ -147,29 +297,33 @@ function ensureColumns() {
   const board = byId("board");
   for (const [state, label] of ISSUE_COLUMNS) {
     const headingId = `column-${state}`;
-    const count = el("span", { className: "count", text: "(0)" });
-    const list = el("ul", { "aria-labelledby": headingId });
-    board.append(el("div", { className: "column" }, [el("h3", { id: headingId }, [`${label} `, count]), list]));
+    const count = el("span", { className: "count num", text: "0" });
+    const list = el("ul", { className: "column-list", "aria-labelledby": headingId });
+    const heading = el("h3", { id: headingId, className: "column-head" }, [
+      el("span", { className: "column-title" }, [el("span", { className: "column-dot", "aria-hidden": "true" }), label]),
+      hidden(", "),
+      count,
+      hidden(" issues"),
+    ]);
+    board.append(el("div", { className: "column", "data-state": state }, [heading, list, el("p", { className: "empty column-empty", text: "Nothing here yet" })]));
     app.columns.set(state, { list, count });
   }
 }
 
-function isWebUrl(url) {
-  return typeof url === "string" && /^https?:\/\//.test(url);
-}
-
 function issueCard(issue, key) {
-  const source = issue.sourceFile ? ["Source: ", el("code", { text: issue.sourceFile })] : ["Source: unknown"];
-  const pr = isWebUrl(issue.prUrl) ? el("p", {}, [el("a", { href: issue.prUrl, rel: "noopener noreferrer", text: "Pull request" })]) : "";
-  const card = el("li", { className: "issue", "data-impact": issue.impact }, [
-    el("p", { className: "badges" }, [
-      el("span", { className: `badge impact-${issue.impact}`, text: issue.impact }),
-      el("span", { className: "badge", text: issue.kind === "seo" ? "SEO" : "a11y" }),
-      el("span", { text: issue.target }),
+  const source = issue.sourceFile
+    ? el("code", { className: "issue-source", title: issue.sourceFile, text: issue.sourceFile })
+    : el("span", { text: "Source file unknown" });
+  const pr = isWebUrl(issue.prUrl) ? el("a", { className: "issue-pr", href: issue.prUrl, rel: "noopener noreferrer", text: "View pull request" }) : "";
+  const card = el("li", { className: "issue" }, [
+    el("p", { className: "chips" }, [
+      el("span", { className: "chip", "data-impact": issue.impact }, [hidden("Impact: "), issue.impact]),
+      el("span", { className: "chip chip-kind" }, [hidden("Kind: "), issue.kind === "seo" ? "SEO" : "a11y"]),
+      el("span", { className: "issue-target", text: issue.target }),
     ]),
-    el("p", {}, [el("code", { text: issue.rule })]),
-    el("p", { text: `${plural(issue.pageCount, "page")} affected` }),
-    el("p", {}, source),
+    el("p", { className: "issue-title", text: issue.title }),
+    el("code", { className: "issue-rule", text: issue.rule }),
+    el("p", { className: "issue-meta" }, [el("span", { className: "num", text: `${plural(issue.pageCount, "page")} affected` }), source]),
     pr,
   ]);
   card.dataset.key = key;
@@ -177,34 +331,49 @@ function issueCard(issue, key) {
   return card;
 }
 
-/** Keeps unchanged cards in place (and focus with them); a changed card is rebuilt in its new column. */
+/** Keeps unchanged cards in place; a changed card is rebuilt in its column. Returns the id if it moved column. */
 function placeIssue(issue) {
   const key = JSON.stringify(issue);
   const previous = app.cards.get(issue.id);
-  if (previous?.dataset.key === key) return;
+  if (previous?.dataset.key === key) return null;
   const card = issueCard(issue, key);
-  if (previous) {
-    previous.remove();
-    if (previous.dataset.state !== issue.state) {
-      card.classList.add("moved");
-      app.pending.moves.push(`${issue.rule} on ${issue.target} moved to ${COLUMN_LABELS.get(issue.state)}.`);
-    }
-  }
+  const hadFocus = previous?.contains(document.activeElement) ?? false;
+  const moved = previous !== undefined && previous.dataset.state !== issue.state;
+  previous?.remove();
+  if (moved) app.pending.moves.push(`${issue.title} on ${issue.target} moved to ${COLUMN_LABELS.get(issue.state)}.`);
   app.columns.get(issue.state)?.list.append(card);
   app.cards.set(issue.id, card);
+  if (hadFocus) card.querySelector("a")?.focus();
+  return moved ? issue.id : null;
+}
+
+/** FLIP: each card that changed column slides from where it was to where it is now. */
+function slideMoved(before, ids) {
+  if (reducedMotion.matches) return;
+  for (const id of ids) {
+    const card = app.cards.get(id);
+    const first = before.get(id);
+    if (!card || !first) continue;
+    const last = card.getBoundingClientRect();
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    if (dx === 0 && dy === 0) continue;
+    card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: FLIP_MS, easing: EASE });
+  }
 }
 
 function renderBoard(issues) {
   ensureColumns();
+  const before = new Map([...app.cards].map(([id, card]) => [id, card.getBoundingClientRect()]));
   const ids = new Set(issues.map((issue) => issue.id));
   for (const [id, card] of app.cards) {
-    if (!ids.has(id)) {
-      card.remove();
-      app.cards.delete(id);
-    }
+    if (ids.has(id)) continue;
+    card.remove();
+    app.cards.delete(id);
   }
-  issues.forEach(placeIssue);
-  for (const { list, count } of app.columns.values()) count.textContent = `(${list.children.length})`;
+  const moved = issues.map(placeIssue).filter((id) => id !== null);
+  for (const { list, count } of app.columns.values()) count.textContent = String(list.children.length);
+  slideMoved(before, moved);
 }
 
 // Activity log ---------------------------------------------------------------------------------------
@@ -219,17 +388,27 @@ function noteAgent(agent) {
   byId("agent-filter").append(el("option", { value: agent, text: agent }));
 }
 
-function logRow(entry) {
-  const who = entry.target ? `${entry.agent}@${entry.target}` : entry.agent;
-  const tagLabel = { resume: "Resume", handoff: "Handoff" }[entry.highlight];
-  const tag = tagLabel ? [el("span", { className: `tag tag-${entry.highlight}`, text: tagLabel }), " "] : [];
+function logRow(entry, fresh) {
+  const who = entry.target ? `${entry.agent} · ${entry.target}` : entry.agent;
+  const label = ROW_LABELS[entry.highlight];
+  const tag = label ? [el("span", { className: `row-label row-label-${entry.highlight}`, text: label }), " "] : [];
   const filter = agentFilter();
-  return el("li", { "data-agent": entry.agent, "data-highlight": entry.highlight, "data-level": entry.level, hidden: filter !== "" && filter !== entry.agent }, [
-    el("time", { className: "log-time", datetime: entry.ts, text: new Date(entry.ts).toLocaleTimeString() }),
-    el("span", { className: "log-who", text: who }),
-    el("span", { className: "log-event" }, [...tag, entry.event]),
-    el("span", { className: "log-message", text: entry.message }),
-  ]);
+  return el(
+    "li",
+    {
+      className: fresh ? "is-new" : null,
+      "data-agent": entry.agent,
+      "data-highlight": entry.highlight,
+      "data-level": entry.level,
+      hidden: filter !== "" && filter !== entry.agent,
+    },
+    [
+      el("time", { className: "log-time", datetime: entry.ts, text: new Date(entry.ts).toLocaleTimeString() }),
+      el("span", { className: "agent-tag", title: who }, [hidden("Agent: "), who]),
+      el("span", { className: "log-event" }, [...tag, entry.event]),
+      el("span", { className: "log-message", text: entry.message }),
+    ],
+  );
 }
 
 function addLog(payload) {
@@ -237,7 +416,7 @@ function addLog(payload) {
   if (payload.reset) list.replaceChildren();
   for (const entry of payload.entries) {
     noteAgent(entry.agent);
-    list.prepend(logRow(entry));
+    list.prepend(logRow(entry, !payload.reset));
   }
   while (list.children.length > MAX_LOG_ROWS) list.lastElementChild.remove();
   const latest = payload.entries.at(-1);
@@ -264,7 +443,7 @@ function openViewer(title, url) {
 function thumbButton(targetName, shot) {
   const button = el("button", { type: "button", className: "thumb" }, [
     el("img", { src: shot.url, alt: "", loading: "lazy", decoding: "async", width: 320, height: 240 }),
-    el("span", {}, [el("span", { className: "visually-hidden", text: "Open screenshot of " }), shot.label]),
+    el("span", { className: "thumb-caption", title: shot.label }, [hidden("Open screenshot of "), shot.label]),
   ]);
   button.addEventListener("click", () => openViewer(`${targetName} ${shot.label}`, shot.url));
   return button;
@@ -273,7 +452,10 @@ function thumbButton(targetName, shot) {
 function galleryGroup(target, index) {
   const headingId = `gallery-${index}`;
   const items = target.screenshots.map((shot) => el("li", {}, [thumbButton(target.name, shot)]));
-  return el("div", {}, [el("h3", { id: headingId, text: target.name }), el("ul", { className: "thumbs", "aria-labelledby": headingId }, items)]);
+  return el("div", { className: "gallery-group" }, [
+    el("h3", { id: headingId, text: target.name }),
+    el("ul", { className: "thumbs", "aria-labelledby": headingId }, items),
+  ]);
 }
 
 function renderGallery(targets) {
@@ -281,15 +463,41 @@ function renderGallery(targets) {
   if (key === app.galleryKey) return;
   app.galleryKey = key;
   const groups = targets.filter((t) => t.screenshots.length > 0).map(galleryGroup);
-  byId("gallery").replaceChildren(...(groups.length > 0 ? groups : [el("p", { className: "empty", text: "No screenshots yet." })]));
+  byId("gallery").replaceChildren(...(groups.length > 0 ? groups : [el("p", { className: "empty panel", text: "No screenshots yet." })]));
+}
+
+// Announcements: polite, and at most one every ANNOUNCE_EVERY_MS ----------------------------------
+
+function flushAnnouncement() {
+  const { lines, latest, moves } = app.pending;
+  if ((lines === 0 && moves.length === 0) || Date.now() - app.lastAnnouncedAt < ANNOUNCE_EVERY_MS) return;
+  const parts = moves.length > 3 ? [`${moves.length} issues changed state.`] : [...moves];
+  if (lines > 0) parts.push(`${plural(lines, "new log line")}. Latest: ${latest}`);
+  byId("announcer").textContent = parts.join(" ");
+  app.pending = { lines: 0, latest: "", moves: [] };
+  app.lastAnnouncedAt = Date.now();
 }
 
 // Wiring ---------------------------------------------------------------------------------------------
 
+/** Once a second: the clock, the status pill, the timeline's moving end and any due announcement. */
+function tick() {
+  const view = app.view;
+  if (view) {
+    byId("run-clock").textContent = clockText(view);
+    byId("status").dataset.status = view.status;
+    byId("status-text").textContent = STATUS_LABELS[view.status];
+    if (!isFinished(view)) positionMarkers(view);
+  }
+  flushAnnouncement();
+}
+
 function applyState(view) {
   app.view = view;
   renderHeader(view);
-  renderTargets(view.targets);
+  renderStats(view.summary);
+  renderTimeline(view);
+  renderTargets(view);
   renderBoard(view.issues);
   renderGallery(view.targets);
   tick();
@@ -301,8 +509,8 @@ function setConnection(text) {
 
 function connect() {
   const source = new EventSource("/events");
-  source.addEventListener("open", () => setConnection("Connected: updates arrive live."));
-  source.addEventListener("error", () => setConnection("Connection lost: retrying…"));
+  source.addEventListener("open", () => setConnection("Connected, updates arrive live"));
+  source.addEventListener("error", () => setConnection("Connection lost, retrying…"));
   source.addEventListener("state", (event) => applyState(JSON.parse(event.data)));
   source.addEventListener("log", (event) => addLog(JSON.parse(event.data)));
 }

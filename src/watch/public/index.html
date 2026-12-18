@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>Night Shift · While You Slept</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/dashboard.css">
     <script type="module" src="/dashboard.js"></script>
   </head>
@@ -12,60 +13,126 @@
     <a class="skip-link" href="#main">Skip to the dashboard</a>
 
     <header class="masthead">
-      <h1>While You Slept · Night Shift</h1>
-      <p class="run-meta">
-        <span>Run <strong id="run-date">loading…</strong></span>
-        <span>Running <time id="run-time">–</time></span>
-        <span id="status" class="status" data-live="false">
-          <span class="dot" aria-hidden="true"></span><span id="status-text">Idle</span>
-        </span>
-      </p>
-      <p id="summary" class="summary">Waiting for the ledger…</p>
-      <nav aria-label="Dashboard sections">
-        <ul class="section-links">
+      <div class="container masthead-inner">
+        <div class="brand">
+          <div class="brand-title">
+            <h1>While You Slept</h1>
+            <span class="eyebrow">Night Shift</span>
+          </div>
+          <p class="run-meta">
+            <time id="run-date" class="run-date">Loading run…</time>
+            <span class="sep" aria-hidden="true">·</span>
+            <span id="run-clock" class="num">Waiting for the ledger</span>
+          </p>
+        </div>
+        <div class="masthead-actions">
+          <p id="status" class="pill" data-status="idle">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span class="visually-hidden">Run status: </span><span id="status-text">Idle</span>
+          </p>
+          <a id="report-link" class="button" href="/report">Morning report</a>
+        </div>
+      </div>
+      <nav class="container section-nav" aria-label="Dashboard sections">
+        <ul>
+          <li><a href="#stats-heading">Overview</a></li>
+          <li><a href="#timeline-heading">Timeline</a></li>
           <li><a href="#targets-heading">Targets</a></li>
-          <li><a href="#board-heading">Issue board</a></li>
+          <li><a href="#board-heading">Issues</a></li>
           <li><a href="#activity-heading">Activity</a></li>
           <li><a href="#gallery-heading">Screenshots</a></li>
-          <li><a id="report-link" href="/report">Morning report</a></li>
         </ul>
       </nav>
     </header>
 
     <main id="main" tabindex="-1">
-      <section aria-labelledby="targets-heading">
-        <h2 id="targets-heading">Targets</h2>
-        <div id="targets" class="cards"><p class="empty">No targets in the ledger yet.</p></div>
+      <section class="container section" aria-labelledby="stats-heading">
+        <h2 id="stats-heading" class="section-label">Tonight at a glance</h2>
+        <dl class="stats">
+          <div class="stat">
+            <dt>Pages audited</dt>
+            <dd><span class="stat-value num" data-stat="pagesAudited">0</span> <span class="stat-note num" id="stat-pages-total"></span></dd>
+          </div>
+          <div class="stat">
+            <dt>Issues found</dt>
+            <dd><span class="stat-value num" data-stat="issues">0</span></dd>
+          </div>
+          <div class="stat" data-good>
+            <dt>Fixed</dt>
+            <dd><span class="stat-value num" data-stat="fixed">0</span></dd>
+          </div>
+          <div class="stat" data-good>
+            <dt>PRs opened</dt>
+            <dd><span class="stat-value num" data-stat="prsOpened">0</span></dd>
+          </div>
+          <div class="stat" id="stat-needs-human" data-tone="quiet">
+            <dt>Needs a human</dt>
+            <dd><span class="stat-value num" data-stat="needsHuman">0</span> <span class="stat-note" id="stat-needs-human-note">All clear</span></dd>
+          </div>
+        </dl>
       </section>
 
-      <section aria-labelledby="board-heading">
-        <h2 id="board-heading">Issue board</h2>
-        <div id="board" class="board"></div>
-      </section>
-
-      <section aria-labelledby="activity-heading">
-        <h2 id="activity-heading">Live activity</h2>
-        <div class="log-tools">
-          <label for="agent-filter">Show agent</label>
-          <select id="agent-filter">
-            <option value="">All agents</option>
-          </select>
-          <p class="legend">
-            <span class="tag tag-resume">Resume</span> crew restarts ·
-            <span class="tag tag-handoff">Handoff</span> Omega handoffs
-          </p>
+      <section class="container section" aria-labelledby="timeline-heading">
+        <div class="section-head">
+          <h2 id="timeline-heading" class="section-label">Night timeline</h2>
+          <ul class="legend" aria-label="Marker types">
+            <li><span class="mark mark-stage" aria-hidden="true"></span>Stage change</li>
+            <li><span class="mark mark-resume" aria-hidden="true"></span>Resume</li>
+            <li><span class="mark mark-handoff" aria-hidden="true"></span>Handoff</li>
+          </ul>
         </div>
-        <ol id="log" class="log" aria-label="Log, newest first"></ol>
+        <div class="panel timeline">
+          <div class="timeline-track">
+            <div class="timeline-bar" aria-hidden="true"><span id="timeline-fill" class="timeline-fill"></span></div>
+            <ol id="timeline-markers" class="timeline-markers" aria-label="Timeline events, oldest first"></ol>
+          </div>
+          <p class="timeline-axis num">
+            <span id="timeline-start">–</span>
+            <span id="timeline-end">–</span>
+          </p>
+          <p id="timeline-empty" class="empty">Nothing on the timeline yet.</p>
+        </div>
       </section>
 
-      <section aria-labelledby="gallery-heading">
-        <h2 id="gallery-heading">Screenshots</h2>
-        <div id="gallery"><p class="empty">No screenshots yet.</p></div>
+      <section class="container section" aria-labelledby="targets-heading">
+        <h2 id="targets-heading" class="section-label">Targets</h2>
+        <div id="targets" class="targets"><p class="empty panel">No targets in the ledger yet.</p></div>
+      </section>
+
+      <section class="section" aria-labelledby="board-heading">
+        <div class="container container-wide">
+          <h2 id="board-heading" class="section-label">Issue board</h2>
+          <div id="board" class="board" role="region" aria-labelledby="board-heading" tabindex="0"></div>
+        </div>
+      </section>
+
+      <section class="container section" aria-labelledby="activity-heading">
+        <div class="section-head">
+          <h2 id="activity-heading" class="section-label">Activity</h2>
+          <div class="log-filter">
+            <label for="agent-filter">Agent</label>
+            <select id="agent-filter">
+              <option value="">All agents</option>
+            </select>
+          </div>
+        </div>
+        <div class="panel log-panel" role="region" aria-labelledby="activity-heading" tabindex="0">
+          <div class="log-head" aria-hidden="true">
+            <span>Time</span><span>Agent</span><span>Event</span><span>Message</span>
+          </div>
+          <ol id="log" class="log" aria-label="Log, newest first"></ol>
+          <p id="log-empty" class="empty">No activity yet.</p>
+        </div>
+      </section>
+
+      <section class="container section" aria-labelledby="gallery-heading">
+        <h2 id="gallery-heading" class="section-label">Screenshots</h2>
+        <div id="gallery"><p class="empty panel">No screenshots yet.</p></div>
       </section>
     </main>
 
-    <footer class="footer">
-      <p>Read-only view of <code>runs/<span id="footer-run">…</span>/</code>. <span id="connection">Connecting…</span></p>
+    <footer class="container footer">
+      <p>Read-only view of <code>runs/<span id="footer-run">…</span>/</code> · <span id="connection">Connecting…</span></p>
     </footer>
 
     <div id="announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
@@ -73,9 +140,9 @@
     <dialog id="viewer" aria-labelledby="viewer-title">
       <div class="viewer-bar">
         <h2 id="viewer-title">Screenshot</h2>
-        <button type="button" id="viewer-close">Close</button>
+        <button type="button" id="viewer-close" class="button">Close</button>
       </div>
-      <div id="viewer-body"></div>
+      <div id="viewer-body" class="viewer-body"></div>
     </dialog>
   </body>
 </html>

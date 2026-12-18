@@ -28,7 +28,14 @@ export default tseslint.config(
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
       sourceType: "module",
-      globals: { document: "readonly", EventSource: "readonly", setInterval: "readonly" },
+      globals: {
+        document: "readonly",
+        EventSource: "readonly",
+        setInterval: "readonly",
+        matchMedia: "readonly",
+        performance: "readonly",
+        requestAnimationFrame: "readonly",
+      },
     },
   },
 );
