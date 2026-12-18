@@ -38,6 +38,8 @@ export interface GatekeeperChecks {
   rebuild(): Promise<CheckOutcome>;
   runTests(): Promise<CheckOutcome | null>;
   reaudit(pages: readonly string[], shotDir: string): Promise<ReauditResult>;
+  /** Marks the current build as not reusable, since it was made from a fix branch. */
+  invalidateBuild(): Promise<void>;
 }
 
 export interface GatekeeperDeps {
@@ -208,6 +210,19 @@ export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Prom
   }
 }
 
+/**
+ * Runs in `finally` so even a crash mid-check never leaves a fix branch's build marked as fresh.
+ * The marker goes before the checkout, which can fail on a dirty tree.
+ */
+async function verifyGroupThenReset(deps: GatekeeperDeps, group: IssueGroup): Promise<GroupResult> {
+  try {
+    return await verifyGroup(deps, group);
+  } finally {
+    await deps.checks.invalidateBuild();
+    await checkout(repoOf(deps), BASE_BRANCH);
+  }
+}
+
 const COUNTERS: Record<Exclude<GroupResult, "usage_limit">, keyof Pick<GatekeeperHandoff, "prsOpened" | "needsHuman" | "held">> = {
   pr_opened: "prsOpened",
   needs_human: "needsHuman",
@@ -221,15 +236,11 @@ export async function runGatekeeper(deps: GatekeeperDeps): Promise<GatekeeperHan
     deps.log.info("gate.skipped", { message: "nothing to verify" });
     return handoff;
   }
-  try {
-    for (const group of groups) {
-      const result = await verifyGroup(deps, group);
-      handoff.groupsChecked += 1;
-      if (result === "usage_limit") handoff.usageLimited = true;
-      else handoff[COUNTERS[result]] += 1;
-    }
-  } finally {
-    await checkout(repoOf(deps), BASE_BRANCH);
+  for (const group of groups) {
+    const result = await verifyGroupThenReset(deps, group);
+    handoff.groupsChecked += 1;
+    if (result === "usage_limit") handoff.usageLimited = true;
+    else handoff[COUNTERS[result]] += 1;
   }
   deps.log.info("gate.done", { message: `${handoff.prsOpened} PRs, ${handoff.needsHuman} need a human, ${handoff.held} held`, ...handoff });
   return handoff;

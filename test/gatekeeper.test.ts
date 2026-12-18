@@ -63,9 +63,12 @@ interface Setup {
   builds: () => number;
   group: IssueGroup;
   refixes: string[];
+  /** The branch checked out each time the build was invalidated. */
+  invalidations: string[];
 }
 
 interface SetupOptions {
+  rebuild?: () => Promise<CheckOutcome>;
   found?: string[][];
   sonar?: Omit<SonarResult, "at">;
   noPr?: boolean;
@@ -90,6 +93,7 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
   repo.heads.set(group.branch, "sha-attempt");
   const audits = [...(options.found ?? [[]])];
   const refixes: string[] = [];
+  const invalidations: string[] = [];
   let builds = 0;
   const logFile = join(dir, "log.jsonl");
   const target = testTarget({ folder: join(dir, "site"), fork: "me/site", sonarProjectKey: "me_site" });
@@ -103,10 +107,14 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
     checks: {
       rebuild: () => {
         builds += 1;
-        return Promise.resolve(PASS);
+        return options.rebuild?.() ?? Promise.resolve(PASS);
       },
       runTests: () => Promise.resolve(null),
       reaudit: (): Promise<ReauditResult> => Promise.resolve({ found: audits.shift() ?? [], errors: [], scores: { "/": { a11y: 100, seo: 100 } } }),
+      invalidateBuild: () => {
+        invalidations.push(repo.current);
+        return Promise.resolve();
+      },
     },
     refix: (_group, reason) => {
       refixes.push(reason);
@@ -114,10 +122,33 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
     },
     sonar: () => Promise.resolve(options.sonar ?? { status: "passed", detail: "quality gate passed" }),
   };
-  return { deps, repo, logFile, builds: () => builds, group, refixes };
+  return { deps, repo, logFile, builds: () => builds, group, refixes, invalidations };
 }
 
 const issueState = (s: Setup) => s.deps.ledger.snapshot().issues[0];
+
+describe("runGatekeeper leaves the target as it found it", () => {
+  it("invalidates the fix branch's build and checks out main after a pass", async () => {
+    const s = await setup({ noPr: true });
+    expect((await runGatekeeper(s.deps)).held).toBe(1);
+    expect(s.invalidations).toEqual([s.group.branch]);
+    expect(s.repo.current).toBe("main");
+  });
+
+  it("does the same after a failed check", async () => {
+    const s = await setup({ rebuild: () => Promise.resolve(FAIL), refix: { kind: "failed", reason: "no fix" } });
+    expect((await runGatekeeper(s.deps)).needsHuman).toBe(1);
+    expect(s.invalidations.length).toBeGreaterThan(0);
+    expect(s.repo.current).toBe("main");
+  });
+
+  it("does the same when a check throws", async () => {
+    const s = await setup({ rebuild: () => Promise.reject(new Error("build crashed")) });
+    await expect(runGatekeeper(s.deps)).rejects.toThrow("build crashed");
+    expect(s.invalidations).toEqual([s.group.branch]);
+    expect(s.repo.current).toBe("main");
+  });
+});
 
 describe("runGatekeeper", () => {
   it("commits, pushes and opens a PR on the fork when the checks pass", async () => {

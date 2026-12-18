@@ -127,7 +127,7 @@ function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: Target
     run: runFile,
     noPr: ctx.options.noPr,
     checks: realChecks({
-      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir,
+      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: runFile, exec: runCommand,
       restartSite: () => resources.restartSite(),
       browser: () => resources.browser(),
     }),

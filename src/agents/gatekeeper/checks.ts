@@ -6,7 +6,10 @@ import type { IssueCandidate } from "../../ledger/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
 import { issueId } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
-import { runCommand } from "../../util/exec.js";
+import type { CommandRunner } from "../../util/exec.js";
+import type { FileRunner } from "../../util/runFile.js";
+import { invalidateMarker, markedBuild } from "../../vcs/buildMarker.js";
+import type { Git } from "../../vcs/git.js";
 import { SITE_FILE_PAGES, auditPage, checkSiteFiles, siteCandidates, titleCandidates } from "../auditor/index.js";
 import { readSourceFiles } from "../auditor/sourceGuess.js";
 import type { CheckOutcome } from "./decide.js";
@@ -18,6 +21,8 @@ export interface CheckContext {
   ledger: LedgerStore;
   log: Logger;
   runDir: string;
+  run: FileRunner;
+  exec: CommandRunner;
   restartSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
@@ -38,7 +43,7 @@ export function testCommand(install: string): string {
 
 async function runChecked(ctx: CheckContext, label: string, command: string, timeoutMs: number): Promise<CheckOutcome> {
   ctx.log.info(`gate.${label}.start`, { message: command });
-  const result = await runCommand(command, { cwd: ctx.target.folder, env: ctx.target.env, timeoutMs });
+  const result = await ctx.exec(command, { cwd: ctx.target.folder, env: ctx.target.env, timeoutMs });
   const ok = !result.timedOut && result.code === 0;
   const detail = result.timedOut ? `timed out after ${timeoutMs} ms` : `exit code ${result.code}: ${result.tail.slice(-10).join("\n")}`;
   ctx.log.info(`gate.${label}.done`, { message: ok ? "passed" : detail, ok });
@@ -85,9 +90,10 @@ async function reaudit(ctx: CheckContext, baseUrl: string, pages: readonly strin
 
 export function realChecks(ctx: CheckContext): GatekeeperChecks {
   let baseUrl = ctx.target.baseUrl;
+  const repo: Git = { run: ctx.run, cwd: ctx.target.folder };
   return {
     rebuild: async () => {
-      const build = await runChecked(ctx, "build", ctx.target.build, ctx.config.timeouts.buildMs);
+      const build = await markedBuild(repo, () => runChecked(ctx, "build", ctx.target.build, ctx.config.timeouts.buildMs), (outcome) => outcome.ok);
       if (build.ok) baseUrl = await ctx.restartSite();
       return build;
     },
@@ -97,5 +103,6 @@ export function realChecks(ctx: CheckContext): GatekeeperChecks {
       return runChecked(ctx, "tests", testCommand(ctx.target.install), ctx.config.gatekeeper.testMs);
     },
     reaudit: (pages, shotDir) => reaudit(ctx, baseUrl, pages, shotDir),
+    invalidateBuild: () => invalidateMarker(repo),
   };
 }
