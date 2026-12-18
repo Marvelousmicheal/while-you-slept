@@ -14,6 +14,18 @@ export const serveSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const fixScopeSchema = z.object({
+  /** Globs a fix may change. */
+  allowedPaths: z.array(z.string().min(1)).optional(),
+  /** Globs a fix must never change; checked before `allowedPaths`. */
+  blockedPaths: z.array(z.string().min(1)).optional(),
+  maxChangedFiles: z.number().int().positive().optional(),
+  /** Added plus removed lines. */
+  maxChangedLines: z.number().int().positive().optional(),
+});
+
+export const RENDERING_MODES = ["client", "server"] as const;
+
 export const targetSchema = z.object({
   name: z.string().min(1),
   enabled: z.boolean(),
@@ -33,6 +45,9 @@ export const targetSchema = z.object({
   /** Folders searched when guessing the source file of an issue. */
   sourceDirs: z.array(z.string().min(1)).min(1),
   env: z.record(z.string(), z.string()).default({}),
+  /** `client` pages build their head and content in the browser, so SEO checks read the rendered DOM. */
+  rendering: z.enum(RENDERING_MODES).default("server"),
+  fixScope: fixScopeSchema.default({}),
 });
 
 export const timeoutsSchema = z.object({
@@ -74,11 +89,15 @@ export const crewConfigSchema = z.object({
   timeouts: timeoutsSchema,
   fixer: fixerSchema.prefault({}),
   gatekeeper: gatekeeperSchema.prefault({}),
+  /** Crew-wide defaults; a target's own `fixScope` wins field by field. */
+  fixScope: fixScopeSchema.default({}),
   targets: z.array(targetSchema).min(1),
 });
 
 export type ServeConfig = z.infer<typeof serveSchema>;
 export type TargetConfig = z.infer<typeof targetSchema>;
 export type FixerConfig = z.infer<typeof fixerSchema>;
+export type FixScopeInput = z.infer<typeof fixScopeSchema>;
+export type Rendering = (typeof RENDERING_MODES)[number];
 export type CrewConfig = z.infer<typeof crewConfigSchema>;
 export type CrewConfigInput = z.input<typeof crewConfigSchema>;

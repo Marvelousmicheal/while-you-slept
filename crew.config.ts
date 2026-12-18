@@ -26,6 +26,12 @@ const config: CrewConfigInput = {
     sonarPollMs: 20_000,
     testMs: 10 * 60_000,
   },
+  // Per target, allowedPaths defaults to its sourceDirs plus public/**, and blockedPaths to build
+  // and deploy files plus any file its build or serve command names.
+  fixScope: {
+    maxChangedFiles: 3,
+    maxChangedLines: 80,
+  },
   targets: [
     {
       name: "confs.tech",
@@ -42,6 +48,7 @@ const config: CrewConfigInput = {
       sonarProjectKey: "Marvelousmicheal_confs.tech",
       seedPages: ["/", "/javascript"],
       sourceDirs: ["src", "public"],
+      rendering: "client",
     },
     {
       name: "thesvg",
@@ -58,6 +65,7 @@ const config: CrewConfigInput = {
       sonarProjectKey: "Marvelousmicheal_thesvg",
       seedPages: ["/", "/icon/github"],
       sourceDirs: ["src", "public"],
+      rendering: "server",
       env: { NEXT_TELEMETRY_DISABLED: "1" },
     },
     {
@@ -74,6 +82,7 @@ const config: CrewConfigInput = {
       sonarProjectKey: "Marvelousmicheal_kana-dojo",
       seedPages: ["/", "/kana"],
       sourceDirs: ["app", "features", "shared", "src", "public"],
+      rendering: "server",
       env: { NEXT_TELEMETRY_DISABLED: "1" },
     },
   ],
