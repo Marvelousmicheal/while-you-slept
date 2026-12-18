@@ -36,6 +36,11 @@ export function status(repo: Git): Promise<string> {
   return git(repo, ["status", "--porcelain"]);
 }
 
+/** A path inside the repo's git directory, resolved against `repo.cwd` by the caller. */
+export function gitPath(repo: Git, path: string): Promise<string> {
+  return git(repo, ["rev-parse", "--git-path", path]);
+}
+
 export function checkout(repo: Git, ref: string): Promise<string> {
   return git(repo, ["checkout", ref]);
 }

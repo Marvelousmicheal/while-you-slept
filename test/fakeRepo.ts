@@ -70,6 +70,7 @@ export class FakeRepo {
 
   private revParse(rest: string[]): FileResult {
     if (rest[0] === "--abbrev-ref") return ok(this.current);
+    if (rest[0] === "--git-path") return ok(`.git/${rest[1] ?? ""}`);
     if (rest[0] === "--verify") return this.heads.has((rest[2] ?? "").replace("refs/heads/", "")) ? ok() : fail("");
     return ok(this.sha(rest[0] ?? "HEAD"));
   }
