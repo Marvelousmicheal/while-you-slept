@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
@@ -8,13 +9,12 @@ import { decideGate, type CheckOutcome } from "../src/agents/gatekeeper/decide.j
 import { runGatekeeper, type GatekeeperDeps, type ReauditResult } from "../src/agents/gatekeeper/index.js";
 import { commitMessage } from "../src/agents/gatekeeper/pr.js";
 import { parseConfig } from "../src/config/load.js";
-import type { TargetConfig } from "../src/config/schema.js";
 import type { SonarResult } from "../src/ledger/schema.js";
 import { LedgerStore } from "../src/ledger/store.js";
 import { moveIssues, upsertIssue } from "../src/ledger/transitions.js";
 import { Logger } from "../src/log/logger.js";
 import { FakeRepo } from "./fakeRepo.js";
-import { candidate, tempDir } from "./helpers.js";
+import { candidate, tempDir, testTarget } from "./helpers.js";
 
 const NOW = "2026-12-18T01:00:00.000Z";
 const PASS: CheckOutcome = { ok: true, detail: "" };
@@ -59,6 +59,8 @@ describe("target tests", () => {
 interface Setup {
   deps: GatekeeperDeps;
   repo: FakeRepo;
+  logFile: string;
+  builds: () => number;
   group: IssueGroup;
   refixes: string[];
 }
@@ -88,16 +90,21 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
   repo.heads.set(group.branch, "sha-attempt");
   const audits = [...(options.found ?? [[]])];
   const refixes: string[] = [];
-  const target = { name: "site", folder: join(dir, "site"), fork: "me/site", sonarProjectKey: "me_site" } as TargetConfig;
+  let builds = 0;
+  const logFile = join(dir, "log.jsonl");
+  const target = testTarget({ folder: join(dir, "site"), fork: "me/site", sonarProjectKey: "me_site" });
   const deps: GatekeeperDeps = {
     config: parseConfig(rawConfig),
     target,
     ledger,
-    log: new Logger(join(dir, "log.jsonl"), {}, false),
+    log: new Logger(logFile, {}, false),
     run: repo.run,
     noPr: options.noPr ?? false,
     checks: {
-      rebuild: () => Promise.resolve(PASS),
+      rebuild: () => {
+        builds += 1;
+        return Promise.resolve(PASS);
+      },
       runTests: () => Promise.resolve(null),
       reaudit: (): Promise<ReauditResult> => Promise.resolve({ found: audits.shift() ?? [], errors: [], scores: { "/": { a11y: 100, seo: 100 } } }),
     },
@@ -107,7 +114,7 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
     },
     sonar: () => Promise.resolve(options.sonar ?? { status: "passed", detail: "quality gate passed" }),
   };
-  return { deps, repo, group, refixes };
+  return { deps, repo, logFile, builds: () => builds, group, refixes };
 }
 
 const issueState = (s: Setup) => s.deps.ledger.snapshot().issues[0];
@@ -198,5 +205,68 @@ describe("runGatekeeper", () => {
     expect(s.repo.commands("gh")).toHaveLength(0);
     expect(s.repo.commands("git").some((args) => args[0] === "push")).toBe(false);
     expect(issueState(s)).toMatchObject({ state: "verifying", reason: expect.stringMatching(/--no-pr/) as unknown });
+  });
+});
+
+const OUT_OF_SCOPE = "40\t2\tscripts/build.js\n3\t1\tsrc/App.js\n";
+
+/** A Fixer stand-in that uses an attempt, as the real one does, then lets `change` edit the repo. */
+function refixWith(s: Setup, change: () => void): GatekeeperDeps["refix"] {
+  return async (group, reason) => {
+    s.refixes.push(reason);
+    await s.deps.ledger.update((draft) => {
+      moveIssues(draft, group.issues.map((i) => i.id), "fixing", NOW);
+      moveIssues(draft, group.issues.map((i) => i.id), "verifying", NOW);
+    });
+    change();
+    return { kind: "ready" };
+  };
+}
+
+describe("the scope check", () => {
+  it("skips the build and sends an out-of-scope fix back to the Fixer with the files and limits", async () => {
+    const s = await setup();
+    s.repo.numstat = OUT_OF_SCOPE;
+    s.deps.refix = refixWith(s, () => {
+      s.repo.numstat = "3\t1\tsrc/App.js\n";
+    });
+    expect((await runGatekeeper(s.deps)).prsOpened).toBe(1);
+    expect(s.refixes).toEqual(["the fix needs changes outside the allowed files: scripts/build.js (blocked)"]);
+    expect(s.builds()).toBe(1);
+  });
+
+  it("marks the group needs_human the second time, and never commits, pushes or opens a PR for it", async () => {
+    const s = await setup();
+    s.repo.numstat = OUT_OF_SCOPE;
+    s.deps.refix = refixWith(s, () => undefined);
+    expect((await runGatekeeper(s.deps)).needsHuman).toBe(1);
+    expect(s.refixes).toHaveLength(1);
+    expect(s.builds()).toBe(0);
+    expect(issueState(s)).toMatchObject({
+      state: "needs_human",
+      reason: "Gatekeeper: the fix needs changes outside the allowed files: scripts/build.js (blocked)",
+    });
+    expect(s.repo.commands("git").some((args) => ["push", "commit", "reset"].includes(args[0] ?? ""))).toBe(false);
+    expect(s.repo.commands("gh")).toHaveLength(0);
+  });
+
+  it("rejects a fix over the line limit and holds nothing with --no-pr", async () => {
+    const s = await setup({ noPr: true });
+    s.repo.numstat = "70\t20\tsrc/App.js\n";
+    s.deps.refix = refixWith(s, () => undefined);
+    expect((await runGatekeeper(s.deps)).held).toBe(0);
+    expect(issueState(s)?.reason).toBe("Gatekeeper: the fix changes 90 lines (added plus removed); at most 80 are allowed");
+  });
+
+  it("logs gate.scope with the files, line counts and verdict", async () => {
+    const s = await setup();
+    await runGatekeeper(s.deps);
+    const entry = readFileSync(s.logFile, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((line) => line.event === "gate.scope");
+    expect(entry).toMatchObject({ verdict: "in_scope", changedLines: 4, files: [{ path: "src/App.js", added: 3, removed: 1, verdict: "allowed" }] });
+    expect(s.repo.commands("git")).toContainEqual(["diff", "--numstat", "--no-renames", "main...HEAD"]);
   });
 });

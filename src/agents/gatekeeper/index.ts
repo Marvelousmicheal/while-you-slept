@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { resolveFixScope } from "../../config/fixScope.js";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
 import type { SonarResult } from "../../ledger/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
@@ -6,13 +7,14 @@ import { moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import type { FileRunner } from "../../util/runFile.js";
 import {
-  BASE_BRANCH, branchExists, checkout, ensureBranch, headSha, lastCommitSubject, originIsFork, pushBranch, remoteBranchSha, squashBranch, type Git,
+  BASE_BRANCH, branchExists, checkout, diffNumstat, ensureBranch, headSha, lastCommitSubject, originIsFork, pushBranch, remoteBranchSha, squashBranch, type Git,
 } from "../../vcs/git.js";
 import { createPr, findPr, prNumberFromUrl, type GitHub, type PullRequest } from "../../vcs/github.js";
 import { groupAttempts, groupIssues, type IssueGroup } from "../fixer/group.js";
 import { refreshGroup, type FixOutcome } from "../fixer/index.js";
 import { decideGate, type CheckOutcome, type GateDecision } from "./decide.js";
 import { commitMessage, prBody, prTitle, type PageScores, type ScoreRow } from "./pr.js";
+import { checkScope, parseNumstat, scopeReason, type ScopeVerdict } from "./scope.js";
 
 export interface GatekeeperHandoff {
   role: "gatekeeper";
@@ -58,6 +60,8 @@ interface CheckReport {
   summary: string[];
 }
 
+type Inspection = { pass: true; report: CheckReport } | { pass: false; reason: string };
+
 const now = (): string => new Date().toISOString();
 const ids = (group: IssueGroup): string[] => group.issues.map((issue) => issue.id);
 
@@ -97,6 +101,26 @@ async function check(deps: GatekeeperDeps, group: IssueGroup): Promise<CheckRepo
   ];
   deps.log.info("gate.checked", { message: `${group.branch}: ${decision.pass ? "pass" : decision.problems.join("; ")}`, branch: group.branch, pass: decision.pass });
   return { decision, scores: scoreRows(deps, audit.scores), summary };
+}
+
+async function checkGroupScope(deps: GatekeeperDeps, group: IssueGroup): Promise<ScopeVerdict> {
+  const verdict = checkScope(parseNumstat(await diffNumstat(repoOf(deps))), resolveFixScope(deps.config, deps.target));
+  deps.log.info("gate.scope", {
+    message: `${group.branch}: ${verdict.ok ? "in scope" : scopeReason(verdict)}`,
+    branch: group.branch,
+    verdict: verdict.ok ? "in_scope" : "out_of_scope",
+    files: verdict.files,
+    changedLines: verdict.changedLines,
+  });
+  return verdict;
+}
+
+/** The scope check runs first, so an out-of-scope attempt is never built, committed for a PR or pushed. */
+async function inspect(deps: GatekeeperDeps, group: IssueGroup): Promise<Inspection> {
+  const scope = await checkGroupScope(deps, group);
+  if (!scope.ok) return { pass: false, reason: scopeReason(scope) };
+  const report = await check(deps, group);
+  return report.decision.pass ? { pass: true, report } : { pass: false, reason: report.decision.problems.join("; ") };
 }
 
 /** Safe to repeat: a commit made before a crash is found by its message and not made twice. */
@@ -169,13 +193,13 @@ export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Prom
     if (prUrl) return finishWithSonar(deps, group, prUrl);
     if (!(await branchExists(repo, group.branch))) return giveUp(deps, group, `branch ${group.branch} is missing`);
     await ensureBranch(repo, group.branch);
-    const report = await check(deps, group);
-    if (report.decision.pass && deps.noPr) {
+    const inspection = await inspect(deps, group);
+    if (inspection.pass && deps.noPr) {
       await deps.ledger.update((draft) => moveIssues(draft, ids(group), "verifying", now(), { reason: "checks passed; PR not opened (--no-pr)" }));
       return "held";
     }
-    if (report.decision.pass) return publish(deps, group, report);
-    const reason = report.decision.problems.join("; ");
+    if (inspection.pass) return publish(deps, group, inspection.report);
+    const { reason } = inspection;
     if (groupAttempts(group) >= deps.config.fixer.maxAttempts) return giveUp(deps, group, reason);
     deps.log.warn("gate.back_to_fixer", { message: `${group.branch}: ${reason}`, branch: group.branch });
     const outcome = await deps.refix(group, reason);

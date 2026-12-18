@@ -67,6 +67,11 @@ export async function squashBranch(repo: Git, message: string): Promise<string> 
   return headSha(repo);
 }
 
+/** What the branch changes since it left `main`, as `git diff --numstat` lines. */
+export function diffNumstat(repo: Git): Promise<string> {
+  return git(repo, ["diff", "--numstat", "--no-renames", `${BASE_BRANCH}...HEAD`]);
+}
+
 export function lastCommitSubject(repo: Git): Promise<string> {
   return git(repo, ["log", "-1", "--format=%s"]);
 }

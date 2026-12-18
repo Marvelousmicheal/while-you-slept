@@ -21,6 +21,8 @@ export class FakeRepo {
   dirty = "";
   stashes = 0;
   originUrl = "https://github.com/me/site.git";
+  /** What `git diff --numstat main...HEAD` prints. */
+  numstat = "3\t1\tsrc/App.js\n";
   private shaCounter = 0;
 
   readonly run: FileRunner = (command, args) => {
@@ -51,6 +53,7 @@ export class FakeRepo {
     const handlers: Record<string, () => FileResult> = {
       "rev-parse": () => this.revParse(rest),
       status: () => ok(this.dirty),
+      diff: () => ok(this.numstat),
       checkout: () => this.checkout(rest),
       add: () => ok(),
       commit: () => this.commit(rest[1] ?? ""),
