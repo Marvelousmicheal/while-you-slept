@@ -1,0 +1,228 @@
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import rawConfig from "../crew.config.js";
+import { fixerCommand, isUsageLimit, trimOutput } from "../src/agents/fixer/command.js";
+import { branchName, groupIssues, shortSlug } from "../src/agents/fixer/group.js";
+import { fixGroup, runFixer, type FixerDeps } from "../src/agents/fixer/index.js";
+import { buildTask } from "../src/agents/fixer/task.js";
+import type { SubagentOutcome, TirionRunner } from "../src/agents/fixer/tirion.js";
+import { parseConfig } from "../src/config/load.js";
+import type { TargetConfig } from "../src/config/schema.js";
+import type { Issue } from "../src/ledger/schema.js";
+import { LedgerStore } from "../src/ledger/store.js";
+import { upsertIssue } from "../src/ledger/transitions.js";
+import { Logger } from "../src/log/logger.js";
+import { FakeRepo } from "./fakeRepo.js";
+import { candidate, tempDir } from "./helpers.js";
+
+const NOW = "2026-12-18T01:00:00.000Z";
+const appJs = { path: "src/App.js", confidence: "high" as const, matchedOn: ["logo"] };
+const headerJs = { path: "src/Header.js", confidence: "low" as const, matchedOn: ["nav"] };
+
+function issue(overrides: Partial<Issue>): Issue {
+  return {
+    id: "i1", target: "site", kind: "a11y", rule: "image-alt", impact: "critical", selector: "img.logo",
+    snippet: '<img class="logo">', message: "Images must have alternative text", helpUrl: "https://dequeuniversity.com/rules/axe/image-alt",
+    pages: ["/"], sourceFile: appJs, state: "found", branch: null, prUrl: null, commit: null, sonar: null,
+    attempts: 0, reason: null, history: [{ state: "found", at: NOW }], ...overrides,
+  };
+}
+
+describe("grouping issues", () => {
+  it("groups open issues by guessed file and the rest by rule, most severe first", () => {
+    const groups = groupIssues(
+      [
+        issue({ id: "a", sourceFile: headerJs, impact: "minor", rule: "region" }),
+        issue({ id: "b" }),
+        issue({ id: "c", rule: "label", impact: "serious" }),
+        issue({ id: "d", sourceFile: null, rule: "meta-description", kind: "seo", impact: "moderate" }),
+        issue({ id: "e", state: "pr_opened" }),
+        issue({ id: "f", target: "other" }),
+      ],
+      "site",
+    );
+    expect(groups.map((g) => [g.key, g.issues.map((i) => i.id)])).toEqual([
+      ["src/App.js", ["b", "c"]],
+      ["rule:meta-description", ["d"]],
+      ["src/Header.js", ["a"]],
+    ]);
+    expect(groups[1]?.file).toBeNull();
+  });
+
+  it("can pick the groups in another state, for the Gatekeeper", () => {
+    const groups = groupIssues([issue({ id: "a", state: "verifying" }), issue({ id: "b" })], "site", ["verifying"]);
+    expect(groups.map((g) => g.issues.map((i) => i.id))).toEqual([["a"]]);
+  });
+});
+
+describe("branch naming", () => {
+  it("names the branch night-shift/<target>/<file slug>-<hash>, stable per key", () => {
+    const branch = branchName("confs.tech", "src/components/ConferenceList/ConferenceList.tsx");
+    expect(branch).toMatch(/^night-shift\/confs\.tech\/conferencelist-[0-9a-f]{6}$/);
+    expect(branchName("confs.tech", "src/components/ConferenceList/ConferenceList.tsx")).toBe(branch);
+    expect(branchName("confs.tech", "src/pages/ConferenceList.tsx")).not.toBe(branch);
+  });
+
+  it("uses the rule when no file was guessed", () => {
+    expect(shortSlug("rule:meta-description")).toMatch(/^meta-description-[0-9a-f]{6}$/);
+  });
+});
+
+describe("the Fixer command", () => {
+  it("is built from the fixer config", () => {
+    const config = parseConfig(rawConfig);
+    expect(fixerCommand(config.fixer, "/work/site", "fix it")).toEqual({
+      command: "tirion",
+      args: ["-C", "/work/site", "--mode", "build", "--access", "workspace", "--build-provider-profile", "claude-plan", "--build-base-model", "claude-sonnet-5-5", "--prompt", "fix it"],
+    });
+  });
+
+  it("follows the env overrides", () => {
+    const config = parseConfig(rawConfig, { CREW_FIXER_PROFILE: "anthropic-api", CREW_FIXER_MODEL: "claude-opus-5-5" });
+    const { args } = fixerCommand(config.fixer, "/work/site", "task");
+    expect(args.slice(6, 10)).toEqual(["--build-provider-profile", "anthropic-api", "--build-base-model", "claude-opus-5-5"]);
+  });
+});
+
+describe("usage-limit detection", () => {
+  it.each(["Claude usage limit reached. Your limit will reset at 5am", "Error: 429 Too Many Requests", "rate_limit_error: rate-limited", "You are out of extra usage"])(
+    "spots %s",
+    (text) => expect(isUsageLimit(text)).toBe(true),
+  );
+
+  it.each(["TypeError: cannot read property of undefined", "Edited src/App.js", ""])("ignores %s", (text) => expect(isUsageLimit(text)).toBe(false));
+
+  it("trims long output from the start", () => {
+    expect(trimOutput("x".repeat(50), 10)).toBe(`…${"x".repeat(10)}`);
+  });
+});
+
+describe("the Fixer task", () => {
+  it("names the issues, selectors, snippets, file and the minimal-change rule", () => {
+    const [group] = groupIssues([issue({})], "site");
+    if (!group) throw new Error("no group");
+    const task = buildTask(group, "site", "image-alt still present on /");
+    expect(task).toContain("src/App.js");
+    expect(task).toContain("Selector: img.logo");
+    expect(task).toContain('<img class="logo">');
+    expect(task).toContain("Change as little as possible");
+    expect(task).toContain(group.branch);
+    expect(task).toContain("image-alt still present on /");
+  });
+});
+
+const succeeded: SubagentOutcome = { status: "succeeded", exitCode: 0, output: "done", durationMs: 5 };
+
+interface Harness {
+  deps: FixerDeps;
+  repo: FakeRepo;
+  tirionCalls: string[][];
+}
+
+async function harness(tirion: (repo: FakeRepo) => SubagentOutcome, issues = [candidate({ sourceFile: appJs })]): Promise<Harness> {
+  const dir = tempDir();
+  const ledger = await LedgerStore.open(join(dir, "ledger.json"), "2026-12-18", NOW);
+  await ledger.update((draft) => {
+    for (const c of issues) upsertIssue(draft, c, NOW);
+  });
+  const repo = new FakeRepo();
+  const tirionCalls: string[][] = [];
+  const runner: TirionRunner = (command) => {
+    tirionCalls.push(command.args);
+    return Promise.resolve(tirion(repo));
+  };
+  const target = { name: "site", folder: join(dir, "site") } as TargetConfig;
+  const deps: FixerDeps = { config: parseConfig(rawConfig), target, ledger, log: new Logger(join(dir, "log.jsonl"), {}, false), runDir: dir, run: repo.run, tirion: runner };
+  return { deps, repo, tirionCalls };
+}
+
+function firstGroup(h: Harness) {
+  const [group] = groupIssues(h.deps.ledger.snapshot().issues, "site");
+  if (!group) throw new Error("no group");
+  return group;
+}
+
+describe("fixGroup", () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await harness((repo) => {
+      repo.edit();
+      return succeeded;
+    });
+  });
+
+  it("creates the branch from main, runs Tirion, commits the attempt and hands over to verifying", async () => {
+    const group = firstGroup(h);
+    expect(await fixGroup(h.deps, group)).toEqual({ kind: "ready" });
+    expect(h.repo.commands("git")).toContainEqual(["checkout", "-b", group.branch, "main"]);
+    expect(h.repo.heads.get(group.branch)).not.toBe("sha0");
+    expect(h.tirionCalls).toHaveLength(1);
+    const [stored] = h.deps.ledger.snapshot().issues;
+    expect(stored).toMatchObject({ state: "verifying", branch: group.branch, attempts: 1 });
+  });
+
+  it("reuses a branch that already exists instead of creating it again", async () => {
+    const group = firstGroup(h);
+    h.repo.heads.set(group.branch, "sha0");
+    await fixGroup(h.deps, group);
+    expect(h.repo.commands("git").some((args) => args[0] === "checkout" && args[1] === "-b")).toBe(false);
+    expect(h.repo.commands("git")).toContainEqual(["checkout", group.branch]);
+  });
+
+  it("fails an attempt that changed nothing and marks the group needs_human after the last attempt", async () => {
+    h = await harness(() => succeeded);
+    expect(await fixGroup(h.deps, firstGroup(h))).toMatchObject({ kind: "failed", reason: expect.stringContaining("changed nothing") as unknown });
+    expect(h.tirionCalls).toHaveLength(2);
+    expect(h.tirionCalls[1]?.at(-1)).toContain("changed nothing");
+    expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "needs_human", attempts: 2 });
+    expect(h.repo.current).toBe("main");
+  });
+
+  it("records a timed-out run as a failure", async () => {
+    h = await harness(() => ({ status: "timed_out", exitCode: 1, output: "", durationMs: 9 }));
+    const outcome = await fixGroup(h.deps, firstGroup(h));
+    expect(outcome).toMatchObject({ kind: "failed", reason: expect.stringContaining("timed out") as unknown });
+  });
+
+  it("puts the group back to assigned on a usage limit, without using an attempt", async () => {
+    h = await harness(() => ({ status: "failed", exitCode: 1, output: "Claude usage limit reached", durationMs: 1 }));
+    expect((await fixGroup(h.deps, firstGroup(h))).kind).toBe("usage_limit");
+    const [stored] = h.deps.ledger.snapshot().issues;
+    expect(stored).toMatchObject({ state: "assigned", attempts: 0 });
+    expect(stored?.reason).toMatch(/usage limit/);
+    expect(h.tirionCalls).toHaveLength(1);
+  });
+
+  it("refuses to switch branches over someone else's uncommitted changes", async () => {
+    h.repo.dirty = " M README.md";
+    await expect(fixGroup(h.deps, firstGroup(h))).rejects.toThrow(/uncommitted changes/);
+    expect(h.tirionCalls).toHaveLength(0);
+  });
+});
+
+describe("runFixer", () => {
+  it("fixes at most maxFixes groups and leaves the rest for a later run", async () => {
+    const h = await harness(
+      (repo) => {
+        repo.edit();
+        return succeeded;
+      },
+      [candidate({ sourceFile: appJs }), candidate({ rule: "label", selector: "input", sourceFile: headerJs })],
+    );
+    const handoff = await runFixer({ ...h.deps, maxFixes: 1 });
+    expect(handoff).toMatchObject({ role: "fixer", groupsReady: 1, groupsLeft: 1, usageLimited: false });
+    expect(h.deps.ledger.snapshot().issues.map((i) => i.state).sort()).toEqual(["found", "verifying"]);
+    expect(h.repo.current).toBe("main");
+  });
+
+  it("stops at a usage limit and keeps the remaining groups open", async () => {
+    const h = await harness(
+      () => ({ status: "failed", exitCode: 1, output: "usage limit reached", durationMs: 1 }),
+      [candidate({ sourceFile: appJs }), candidate({ rule: "label", selector: "input", sourceFile: headerJs })],
+    );
+    const handoff = await runFixer(h.deps);
+    expect(handoff).toMatchObject({ usageLimited: true, groupsLeft: 2 });
+    expect(h.tirionCalls).toHaveLength(1);
+  });
+});

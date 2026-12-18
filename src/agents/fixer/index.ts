@@ -1,0 +1,166 @@
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { CrewConfig, TargetConfig } from "../../config/schema.js";
+import type { LedgerStore } from "../../ledger/store.js";
+import { moveIssues } from "../../ledger/transitions.js";
+import type { Logger } from "../../log/logger.js";
+import type { FileRunner } from "../../util/runFile.js";
+import { BASE_BRANCH, checkout, commitAll, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
+import { fixerCommand, isUsageLimit, trimOutput } from "./command.js";
+import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
+import { buildTask } from "./task.js";
+import type { SubagentOutcome, TirionRunner } from "./tirion.js";
+
+export interface FixerHandoff {
+  role: "fixer";
+  target: string;
+  groupsReady: number;
+  groupsFailed: number;
+  /** Groups left for a later run because of `--max-fixes` or a usage limit. */
+  groupsLeft: number;
+  usageLimited: boolean;
+  skipped: boolean;
+}
+
+export interface FixerDeps {
+  config: CrewConfig;
+  target: TargetConfig;
+  ledger: LedgerStore;
+  log: Logger;
+  runDir: string;
+  run: FileRunner;
+  tirion: TirionRunner;
+  maxFixes?: number;
+}
+
+export type FixOutcome = { kind: "ready" } | { kind: "failed"; reason: string } | { kind: "usage_limit"; reason: string };
+
+const now = (): string => new Date().toISOString();
+
+function ids(group: IssueGroup): string[] {
+  return group.issues.map((issue) => issue.id);
+}
+
+function repoOf(deps: FixerDeps): Git {
+  return { run: deps.run, cwd: deps.target.folder };
+}
+
+/** The group as it is in the ledger now. */
+export function refreshGroup(deps: Pick<FixerDeps, "ledger">, group: IssueGroup): IssueGroup {
+  const issues = deps.ledger.snapshot().issues.filter((issue) => group.issues.some((old) => old.id === issue.id));
+  return { ...group, issues };
+}
+
+/** Another group's or a person's uncommitted changes are never carried onto a fix branch. */
+async function assertCleanFor(repo: Git, branch: string): Promise<void> {
+  const dirty = (await status(repo)) !== "";
+  if (dirty && (await currentBranch(repo)) !== branch) {
+    throw new Error(`${repo.cwd} has uncommitted changes outside ${branch}; refusing to switch branches`);
+  }
+}
+
+function failureReason(outcome: SubagentOutcome, timeoutMs: number): string {
+  if (outcome.status === "timed_out") return `Tirion timed out after ${timeoutMs} ms and was stopped`;
+  if (outcome.status === "cancelled") return "Tirion was cancelled";
+  return `Tirion exited with code ${outcome.exitCode}: ${trimOutput(outcome.output, 500)}`;
+}
+
+/** One Tirion run on the group's branch; the attempt is committed locally so the next group starts clean. */
+async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
+  const { target, config, log } = deps;
+  const repo = repoOf(deps);
+  await ensureBranch(repo, group.branch);
+  const before = { head: await headSha(repo), status: await status(repo) };
+  const logDir = join(deps.runDir, "fixer");
+  mkdirSync(logDir, { recursive: true });
+  const logFile = join(logDir, `${target.name}-${group.slug}.log`);
+  const number = groupAttempts(group);
+  appendFileSync(logFile, `\n===== attempt ${number} at ${now()} =====\n`);
+  const task = buildTask(group, target.name, previousFailure);
+  const folder = resolve(target.folder);
+  log.info("tirion.start", { message: `${group.branch}: ${group.issues.length} issues, attempt ${number}`, branch: group.branch, file: group.file });
+  const outcome = await deps.tirion(fixerCommand(config.fixer, folder, task), {
+    cwd: folder,
+    timeoutMs: config.fixer.timeoutMs,
+    task,
+    onOutput: (chunk) => appendFileSync(logFile, chunk),
+  });
+  log.info("tirion.finished", { message: `${outcome.status} in ${outcome.durationMs} ms`, branch: group.branch, status: outcome.status, output: trimOutput(outcome.output), logFile });
+  const after = { head: await headSha(repo), status: await status(repo) };
+  const changed = after.head !== before.head || after.status !== before.status;
+  if (isUsageLimit(outcome.output) && (outcome.status !== "succeeded" || !changed)) {
+    return { kind: "usage_limit", reason: `usage limit: ${trimOutput(outcome.output, 300)}` };
+  }
+  if (outcome.status !== "succeeded") return { kind: "failed", reason: failureReason(outcome, config.fixer.timeoutMs) };
+  if (!changed) return { kind: "failed", reason: "Tirion finished but changed nothing in the target repo" };
+  if (after.status !== "") await commitAll(repo, `night-shift: attempt ${number} on ${group.file ?? groupRules(group).join(", ")}`);
+  return { kind: "ready" };
+}
+
+async function park(deps: FixerDeps, group: IssueGroup, label: string): Promise<void> {
+  const repo = repoOf(deps);
+  if (await stashChanges(repo, `${group.branch}: ${label}`)) deps.log.info("fixer.stashed", { message: `kept ${label} changes in git stash`, branch: group.branch });
+  await checkout(repo, BASE_BRANCH);
+}
+
+/**
+ * Runs Tirion on one group until it produces a change or the attempts run out, then records the
+ * outcome: `verifying` for the Gatekeeper, `needs_human`, or back to `assigned` on a usage limit.
+ */
+export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
+  await assertCleanFor(repoOf(deps), start.branch);
+  let group = start;
+  let failure = previousFailure;
+  for (;;) {
+    await deps.ledger.update((draft) => {
+      const found = draft.issues.filter((issue) => issue.state === "found").map((issue) => issue.id);
+      moveIssues(draft, ids(group).filter((id) => found.includes(id)), "assigned", now(), { branch: group.branch });
+      moveIssues(draft, ids(group), "fixing", now(), { branch: group.branch, reason: null });
+    });
+    group = refreshGroup(deps, group);
+    const outcome = await attempt(deps, group, failure).catch((error: unknown): FixOutcome => ({ kind: "failed", reason: error instanceof Error ? error.message : String(error) }));
+    if (outcome.kind === "ready") {
+      await deps.ledger.update((draft) => moveIssues(draft, ids(group), "verifying", now(), { reason: null }));
+      return outcome;
+    }
+    if (outcome.kind === "usage_limit") {
+      await deps.ledger.update((draft) => moveIssues(draft, ids(group), "assigned", now(), { reason: outcome.reason }));
+      deps.log.warn("fixer.usage_limit", { message: `${group.branch}: ${outcome.reason}`, branch: group.branch });
+      await park(deps, group, "usage-limited attempt");
+      return outcome;
+    }
+    deps.log.warn("fixer.attempt_failed", { message: `${group.branch}: ${outcome.reason}`, branch: group.branch });
+    if (groupAttempts(group) >= deps.config.fixer.maxAttempts) {
+      await deps.ledger.update((draft) => moveIssues(draft, ids(group), "needs_human", now(), { reason: outcome.reason }));
+      await park(deps, group, "failed attempt");
+      return outcome;
+    }
+    failure = outcome.reason;
+  }
+}
+
+/** The Fixer: hands each issue group to Tirion on its own branch, up to `maxFixes` groups per run. */
+export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
+  const { target, log } = deps;
+  const groups = groupIssues(deps.ledger.snapshot().issues, target.name);
+  const chosen = groups.slice(0, deps.maxFixes ?? groups.length);
+  const handoff: FixerHandoff = { role: "fixer", target: target.name, groupsReady: 0, groupsFailed: 0, groupsLeft: groups.length, usageLimited: false, skipped: chosen.length === 0 };
+  if (chosen.length === 0) {
+    log.info("fixer.skipped", { message: "no open issues to fix" });
+    return handoff;
+  }
+  log.info("fixer.start", { message: `${chosen.length} of ${groups.length} issue groups`, groups: chosen.map((g) => g.branch) });
+  for (const group of chosen) {
+    const outcome = await fixGroup(deps, group);
+    if (outcome.kind === "usage_limit") {
+      handoff.usageLimited = true;
+      break;
+    }
+    handoff.groupsLeft -= 1;
+    if (outcome.kind === "ready") handoff.groupsReady += 1;
+    else handoff.groupsFailed += 1;
+  }
+  await checkout(repoOf(deps), BASE_BRANCH);
+  log.info("fixer.done", { message: `${handoff.groupsReady} ready, ${handoff.groupsFailed} failed, ${handoff.groupsLeft} left`, ...handoff });
+  return handoff;
+}

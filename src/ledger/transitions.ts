@@ -13,7 +13,9 @@ import {
 const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
   found: ["assigned", "needs_human"],
   assigned: ["fixing", "needs_human"],
-  fixing: ["verifying", "needs_human"],
+  // Back to assigned when Tirion hit a usage limit: the fix was never tried.
+  // A failed Tirion run is tried again (fixing -> fixing) until the attempts run out.
+  fixing: ["fixing", "verifying", "assigned", "needs_human"],
   // The Gatekeeper may send an issue back to the Fixer once.
   verifying: ["pr_opened", "fixing", "needs_human"],
   pr_opened: [],
@@ -28,6 +30,12 @@ export function canTransition(from: IssueState, to: IssueState): boolean {
   return ALLOWED[from].includes(to);
 }
 
+function attemptsAfter(issue: Issue, to: IssueState): number {
+  if (to === "fixing") return issue.attempts + 1;
+  if (issue.state === "fixing" && to === "assigned") return Math.max(0, issue.attempts - 1);
+  return issue.attempts;
+}
+
 /** Returns the issue moved to `to`; throws on a move the state machine does not allow. */
 export function transitionIssue(issue: Issue, to: IssueState, at: string, reason?: string): Issue {
   if (!canTransition(issue.state, to)) {
@@ -36,10 +44,28 @@ export function transitionIssue(issue: Issue, to: IssueState, at: string, reason
   return {
     ...issue,
     state: to,
-    attempts: to === "fixing" ? issue.attempts + 1 : issue.attempts,
+    attempts: attemptsAfter(issue, to),
     reason: reason ?? issue.reason,
     history: [...issue.history, { state: to, at }],
   };
+}
+
+/**
+ * Moves the issues with `ids` to `to` and applies `fields`. An issue already in `to` keeps its state
+ * (except `fixing`, which counts a new attempt), so replaying a step after a crash moves nothing twice.
+ */
+export function moveIssues(
+  draft: Ledger,
+  ids: readonly string[],
+  to: IssueState,
+  at: string,
+  fields: Partial<Pick<Issue, "reason" | "branch" | "commit" | "prUrl" | "sonar">> = {},
+): void {
+  draft.issues = draft.issues.map((issue) => {
+    if (!ids.includes(issue.id)) return issue;
+    const moved = issue.state === to && to !== "fixing" ? issue : transitionIssue(issue, to, at, fields.reason ?? undefined);
+    return { ...moved, ...fields };
+  });
 }
 
 export function issueId(candidate: IssueCandidate): string {
@@ -67,6 +93,8 @@ export function upsertIssue(ledger: Ledger, candidate: IssueCandidate, at: strin
     state: "found",
     branch: null,
     prUrl: null,
+    commit: null,
+    sonar: null,
     attempts: 0,
     reason: null,
     history: [{ state: "found", at }],

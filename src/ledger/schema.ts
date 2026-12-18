@@ -16,6 +16,12 @@ export const sourceGuessSchema = z.object({
   matchedOn: z.array(z.string()),
 });
 
+export const sonarResultSchema = z.object({
+  status: z.enum(["passed", "failed", "skipped", "timeout"]),
+  detail: z.string(),
+  at: z.string(),
+});
+
 export const issueSchema = z.object({
   /** Hash of target, kind, rule and key: the same finding always gets the same id. */
   id: z.string(),
@@ -33,6 +39,9 @@ export const issueSchema = z.object({
   state: issueStateSchema,
   branch: z.string().nullable(),
   prUrl: z.string().nullable(),
+  // Defaults keep phase 1 ledgers readable.
+  commit: z.string().nullable().default(null),
+  sonar: sonarResultSchema.nullable().default(null),
   attempts: z.number().int().nonnegative(),
   reason: z.string().nullable(),
   history: z.array(z.object({ state: issueStateSchema, at: z.string() })),
@@ -84,6 +93,7 @@ export type Impact = z.infer<typeof impactSchema>;
 export type TargetStage = z.infer<typeof targetStageSchema>;
 export type SourceGuess = z.infer<typeof sourceGuessSchema>;
 export type Issue = z.infer<typeof issueSchema>;
+export type SonarResult = z.infer<typeof sonarResultSchema>;
 export type CheckResult = z.infer<typeof checkResultSchema>;
 export type PageRecord = z.infer<typeof pageSchema>;
 export type TargetRecord = z.infer<typeof targetRecordSchema>;
