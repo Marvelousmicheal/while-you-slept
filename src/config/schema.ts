@@ -44,6 +44,28 @@ export const timeoutsSchema = z.object({
   pageLoadMs: z.number().int().positive(),
   /** Upper bound for a whole agent step (one Omega tool call). */
   stepMs: z.number().int().positive(),
+  /** Upper bound for the Fixer and Gatekeeper steps, which run Tirion once or more per issue group. */
+  fixStepMs: z.number().int().positive().default(6 * 60 * 60_000),
+});
+
+export const DEFAULT_FIXER = {
+  providerProfile: "claude-plan",
+  model: "claude-sonnet-5-5",
+  timeoutMs: 30 * 60_000,
+  maxAttempts: 2,
+} as const;
+
+export const fixerSchema = z.object({
+  providerProfile: z.string().min(1).default(DEFAULT_FIXER.providerProfile),
+  model: z.string().min(1).default(DEFAULT_FIXER.model),
+  timeoutMs: z.number().int().positive().default(DEFAULT_FIXER.timeoutMs),
+  maxAttempts: z.number().int().positive().default(DEFAULT_FIXER.maxAttempts),
+});
+
+export const gatekeeperSchema = z.object({
+  sonarTimeoutMs: z.number().int().positive().default(15 * 60_000),
+  sonarPollMs: z.number().int().positive().default(20_000),
+  testMs: z.number().int().positive().default(10 * 60_000),
 });
 
 export const crewConfigSchema = z.object({
@@ -52,10 +74,13 @@ export const crewConfigSchema = z.object({
   pageCap: z.number().int().positive(),
   runsDir: z.string().min(1),
   timeouts: timeoutsSchema,
+  fixer: fixerSchema.prefault({}),
+  gatekeeper: gatekeeperSchema.prefault({}),
   targets: z.array(targetSchema).min(1),
 });
 
 export type ServeConfig = z.infer<typeof serveSchema>;
 export type TargetConfig = z.infer<typeof targetSchema>;
+export type FixerConfig = z.infer<typeof fixerSchema>;
 export type CrewConfig = z.infer<typeof crewConfigSchema>;
 export type CrewConfigInput = z.input<typeof crewConfigSchema>;

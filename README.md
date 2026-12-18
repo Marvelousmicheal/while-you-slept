@@ -18,6 +18,22 @@ Every step is saved, so if the run is stopped it resumes from the last saved ste
 
 See [docs/PLAN.md](docs/PLAN.md) for the full design.
 
+## Fixer model and provider
+
+The Fixer runs [Tirion](https://www.tirioncode.com) headless in the target's folder:
+
+```sh
+tirion -C <target folder> --mode build --access workspace \
+  --build-provider-profile <fixer.providerProfile> --build-base-model <fixer.model> --prompt "<task>"
+```
+
+The profile and model come from `fixer` in `crew.config.ts` (defaults: `claude-plan` and `claude-sonnet-5-5`), or from `CREW_FIXER_PROFILE` and `CREW_FIXER_MODEL`. Test runs use the Claude plan through Tirion's `claude-plan` profile; for the overnight run, switch to an Anthropic API key profile by changing that one value. The crew's own code never reads `ANTHROPIC_API_KEY`. When the plan's usage limit is reached, the issues go back to `assigned` and the next `pnpm crew run` picks them up.
+
+```sh
+pnpm crew run --target confs.tech --max-fixes 1   # fix one issue group, one PR
+pnpm crew run --target confs.tech --no-pr         # stop after the Gatekeeper's checks
+```
+
 ## Watch it live
 
 ```sh

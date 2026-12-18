@@ -14,6 +14,20 @@ const config: CrewConfigInput = {
     serveReadyMs: 2 * 60_000,
     pageLoadMs: 45_000,
     stepMs: 90 * 60_000,
+    fixStepMs: 6 * 60 * 60_000,
+  },
+  // Tonight's tests use the Claude plan; for the overnight run switch providerProfile to an
+  // Anthropic API key profile in Tirion (or set CREW_FIXER_PROFILE).
+  fixer: {
+    providerProfile: "claude-plan",
+    model: "claude-sonnet-5-5",
+    timeoutMs: 30 * 60_000,
+    maxAttempts: 2,
+  },
+  gatekeeper: {
+    sonarTimeoutMs: 15 * 60_000,
+    sonarPollMs: 20_000,
+    testMs: 10 * 60_000,
   },
   targets: [
     {
