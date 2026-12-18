@@ -15,15 +15,10 @@ import type { GatekeeperHandoff } from "../agents/gatekeeper/index.js";
 import type { ReporterHandoff } from "../agents/reporter/index.js";
 import type { ScoutHandoff } from "../agents/scout/index.js";
 
-/**
- * The crew as an Omega durable workflow, one run per target:
- *
- *   input -> scout -> auditor -> fixer -> gatekeeper -> reporter -> output
- *
- * Each role is an Omega tool. A step receives the previous role's handoff (`{{nodes.<step>.content}}`)
- * and checks it before doing any work, so a role never runs on another role's missing or wrong output.
- * The runner checkpoints after every superstep; a restarted run resumes from the last checkpoint.
- * Each role also checks the ledger first, so a step Omega replays after a crash repeats no finished work.
+/*
+ * Each step checks the previous role's handoff before doing any work, so a role never runs on another
+ * role's missing or wrong output. Each role also checks the ledger first, so a step Omega replays after
+ * a crash repeats no finished work.
  */
 
 export const CREW_WORKFLOW_ID = "while-you-slept.phase2";

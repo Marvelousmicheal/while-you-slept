@@ -1,7 +1,5 @@
-/** How the dashboard marks a log line: crew resumes and Omega handoffs stand out. */
 export type LogHighlight = "resume" | "handoff" | null;
 
-/** One `log.jsonl` line, reduced to what the dashboard shows. */
 export interface LogEntry {
   ts: string;
   level: string;
@@ -12,7 +10,6 @@ export interface LogEntry {
   highlight: LogHighlight;
 }
 
-/** A point on the night timeline: a target stage change, a crew resume or an Omega handoff. */
 export interface TimelineMarker {
   at: string;
   kind: "stage" | "resume" | "handoff";
@@ -20,7 +17,7 @@ export interface TimelineMarker {
   label: string;
 }
 
-/** Log events that mark a target stage change; start, finish and resumes come from the ledger. */
+/** Start, finish and resumes come from the ledger, not the log. */
 const STAGE_EVENTS: Readonly<Record<string, string>> = {
   "scout.done": "Scouted",
   "audit.done": "Audited",
@@ -57,7 +54,6 @@ function parseJsonObject(line: string): Record<string, unknown> | undefined {
   }
 }
 
-/** Parses one log line; undefined for a torn or foreign line. */
 export function parseLogLine(line: string): LogEntry | undefined {
   const record = parseJsonObject(line);
   const ts = text(record?.ts);
@@ -74,7 +70,6 @@ export function parseLogLine(line: string): LogEntry | undefined {
   };
 }
 
-/** The timeline marker a log entry stands for, if any. */
 export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
   const stage = STAGE_EVENTS[entry.event];
   if (stage) return { at: entry.ts, kind: "stage", target: entry.target, label: stage };
@@ -82,7 +77,6 @@ export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
   return { at: entry.ts, kind: "handoff", target: entry.target, label: `Handoff: ${entry.message}` };
 }
 
-/** Parses newline-separated log text, skipping blank and unreadable lines. */
 export function parseLogText(chunk: string): LogEntry[] {
   return chunk
     .split("\n")

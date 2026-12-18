@@ -23,15 +23,12 @@ export interface TargetStep {
   status: StepStatus;
 }
 
-/** Live: the log changed in the last minute. Finished: the run ended. Idle: neither. */
 export type RunStatus = "live" | "idle" | "finished";
 export const LIVE_WINDOW_MS = 60_000;
 
-/** What the reader knows besides the ledger: when the log last changed, and the time now. */
 export interface Activity {
   logUpdatedAt: string | null;
   now: number;
-  /** Stage changes and handoffs found in the log. */
   logMarkers?: readonly TimelineMarker[];
 }
 
@@ -42,7 +39,6 @@ export interface ScreenshotView {
 
 export interface TargetView {
   name: string;
-  /** Where the crew serves the site, from the first page's URL. */
   url: string | null;
   stage: TargetStage;
   steps: TargetStep[];
@@ -90,12 +86,10 @@ export interface DashboardView {
   summary: Summary;
   targets: TargetView[];
   issues: IssueView[];
-  /** Oldest first. */
   timeline: TimelineMarker[];
   reportAvailable: boolean;
 }
 
-/** What the run folder holds besides the ledger: screenshot file names per target, and the report. */
 export interface RunFiles {
   screenshots: Record<string, string[]>;
   reportAvailable: boolean;
@@ -156,7 +150,6 @@ export function runStatus(ledger: Ledger | undefined, activity: Activity): { sta
   return { status: "idle", finishedAt: null };
 }
 
-/** Rounded mean of the known values; null when there are none. */
 export function average(values: readonly (number | null)[]): number | null {
   const known = values.filter((value): value is number => value !== null);
   if (known.length === 0) return null;
@@ -218,7 +211,6 @@ function summarize(targets: readonly TargetView[], issues: readonly Issue[]): Su
   };
 }
 
-/** Ledger-side timeline markers: each target's start and finish, and each crew resume. */
 function ledgerMarkers(ledger: Ledger): TimelineMarker[] {
   const markers: TimelineMarker[] = ledger.resumes.map((r) => ({ at: r.at, kind: "resume", target: null, label: `Resumed: ${r.message}` }));
   for (const record of Object.values(ledger.targets)) {
@@ -228,7 +220,6 @@ function ledgerMarkers(ledger: Ledger): TimelineMarker[] {
   return markers;
 }
 
-/** All timeline markers within the run, oldest first. */
 export function buildTimeline(ledger: Ledger | undefined, logMarkers: readonly TimelineMarker[]): TimelineMarker[] {
   if (!ledger) return [];
   return [...ledgerMarkers(ledger), ...logMarkers]
@@ -236,7 +227,7 @@ export function buildTimeline(ledger: Ledger | undefined, logMarkers: readonly T
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** Builds what the page shows from the last good ledger; an empty view until the ledger first reads. */
+/** An empty view until the ledger first reads. */
 export function buildView(runId: string, ledger: Ledger | undefined, files: RunFiles, activity: Activity): DashboardView {
   const issues = ledger?.issues ?? [];
   const targets = Object.values(ledger?.targets ?? {}).map((record) =>

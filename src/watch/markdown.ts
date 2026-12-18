@@ -1,7 +1,4 @@
-/**
- * A tiny Markdown renderer for the morning report: headings, paragraphs, lists, tables, code, bold
- * and links. All text is HTML-escaped first; only http(s), mailto, in-page and same-site links survive.
- */
+// All text is HTML-escaped first; only http(s), mailto, in-page and same-site links survive.
 
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -35,7 +32,6 @@ function link(label: string, url: string): string {
   return `<a href="${escapeHtml(href)}"${external}>${text}</a>`;
 }
 
-/** Renders inline Markdown: code spans, links, bold; everything else is escaped text. */
 export function inline(text: string): string {
   let html = "";
   let last = 0;
@@ -78,7 +74,6 @@ function listLine(line: string): ListLine | undefined {
   return { indent: match[1]?.length ?? 0, ordered: /^\s*\d/.test(line), text: match[2] ?? "" };
 }
 
-/** Renders list lines at `items[0].indent` and nests deeper ones inside the item before them. */
 function renderList(items: readonly ListLine[]): string {
   const indent = items[0]?.indent ?? 0;
   const tag = items[0]?.ordered ? "ol" : "ul";
@@ -95,7 +90,6 @@ function renderList(items: readonly ListLine[]): string {
   return `<${tag}>${html}</${tag}>`;
 }
 
-/** Walks the lines once, turning each block into HTML. */
 class BlockParser {
   private i = 0;
   private readonly out: string[] = [];
@@ -164,7 +158,6 @@ class BlockParser {
   }
 }
 
-/** Renders Markdown text as escaped, safe HTML. */
 export function renderMarkdown(text: string): string {
   return new BlockParser(text.replaceAll("\r\n", "\n").split("\n")).render();
 }

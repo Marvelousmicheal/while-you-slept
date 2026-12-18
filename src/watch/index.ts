@@ -31,7 +31,6 @@ export function parsePort(value: string): number {
   return port;
 }
 
-/** The run to watch: the one asked for, else the newest run folder. */
 export function chooseWatchRun(runsDir: string, runId?: string): string {
   if (runId === undefined) {
     const newest = listRunIds(runsDir)[0];
@@ -81,7 +80,6 @@ function listen(server: Server, port: number): Promise<void> {
   });
 }
 
-/** `crew watch`: serves the live dashboard for one run on 127.0.0.1. */
 export async function startWatch(options: WatchOptions): Promise<RunningWatch> {
   const runId = chooseWatchRun(options.runsDir, options.runId);
   const reader = new RunReader(runPaths(options.runsDir, runId));
