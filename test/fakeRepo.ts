@@ -58,9 +58,9 @@ export class FakeRepo {
       reset: () => this.reset(rest[1] ?? ""),
       log: () => ok(this.subjects.get(this.current) ?? ""),
       stash: () => this.stash(),
-      "ls-remote": () => this.lsRemote(rest[3] ?? ""),
+      "ls-remote": () => this.lsRemote(rest.at(-1) ?? ""),
       remote: () => ok(this.originUrl),
-      push: () => this.push(rest[3] ?? ""),
+      push: () => this.push(rest.at(-1) ?? ""),
     };
     return handlers[cmd ?? ""]?.() ?? fail(`fake git: unknown command ${args.join(" ")}`);
   }

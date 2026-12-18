@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Browser } from "playwright";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
-import type { IssueCandidate, Ledger, PageRecord, SourceGuess } from "../../ledger/schema.js";
+import type { CheckResult, IssueCandidate, Ledger, PageRecord, SourceGuess } from "../../ledger/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
 import { advanceStage, reached, targetRecord, upsertIssue } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
@@ -70,34 +70,61 @@ function siteFileGuess(folder: string, name: "robots.txt" | "sitemap.xml"): Sour
   return path ? { path, confidence: "high", matchedOn: [name] } : null;
 }
 
-async function auditSite(deps: AuditorDeps, baseUrl: string): Promise<void> {
-  const { target, ledger, log } = deps;
-  if (ledger.snapshot().targets[target.name]?.siteChecks.robots) return;
+export const SITE_FILE_PAGES = ["/robots.txt", "/sitemap.xml"] as const;
+
+export interface SiteChecks {
+  robots: CheckResult;
+  sitemap: CheckResult;
+}
+
+export async function checkSiteFiles(baseUrl: string): Promise<SiteChecks> {
   const robots = checkRobots(await fetchText(new URL("/robots.txt", baseUrl).href));
   const sitemap = checkSitemap(await fetchText(new URL("/sitemap.xml", baseUrl).href));
-  await ledger.update((draft) => {
-    const rec = targetRecord(draft, target.name);
-    rec.siteChecks = { robots, sitemap };
-    for (const [name, result] of [["robots.txt", robots], ["sitemap.xml", sitemap]] as const) {
-      if (result.ok) continue;
+  return { robots, sitemap };
+}
+
+export function siteCandidates(target: TargetConfig, checks: SiteChecks): IssueCandidate[] {
+  const results = [["robots.txt", checks.robots], ["sitemap.xml", checks.sitemap]] as const;
+  return results
+    .filter(([, result]) => !result.ok)
+    .map(([name, result]) => {
       const rule = `seo-${name.replace(".", "-")}`;
-      upsertIssue(draft, {
+      return {
         target: target.name, kind: "seo", rule, impact: "moderate", selector: name,
         snippet: "", message: result.problems.join("; "), helpUrl: null, pages: [`/${name}`],
         sourceFile: siteFileGuess(target.folder, name),
         key: rule,
-      }, now());
-    }
+      };
+    });
+}
+
+async function auditSite(deps: AuditorDeps, baseUrl: string): Promise<void> {
+  const { target, ledger, log } = deps;
+  if (ledger.snapshot().targets[target.name]?.siteChecks.robots) return;
+  const checks = await checkSiteFiles(baseUrl);
+  const { robots, sitemap } = checks;
+  await ledger.update((draft) => {
+    targetRecord(draft, target.name).siteChecks = { robots, sitemap };
+    for (const c of siteCandidates(target, checks)) upsertIssue(draft, c, now());
   });
   log.info("site.checked", { message: `robots ${robots.ok ? "ok" : "problems"}, sitemap ${sitemap.ok ? "ok" : "problems"}`, robots, sitemap });
 }
 
-interface PageResult {
+export interface PageResult {
   record: Partial<PageRecord>;
   candidates: IssueCandidate[];
 }
 
-async function auditPage(deps: AuditorDeps, browser: Browser, page: PageRecord, sources: readonly SourceFile[]): Promise<PageResult> {
+export type PageAuditContext = Pick<AuditorDeps, "target" | "config" | "runDir">;
+
+/** Audits one page; `shotDir` (relative to the run folder) lets a re-audit keep its own screenshots. */
+export async function auditPage(
+  deps: PageAuditContext,
+  browser: Browser,
+  page: Pick<PageRecord, "path" | "url">,
+  sources: readonly SourceFile[],
+  shotDir = join("screenshots", deps.target.name),
+): Promise<PageResult> {
   const { target, config } = deps;
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
@@ -105,8 +132,8 @@ async function auditPage(deps: AuditorDeps, browser: Browser, page: PageRecord, 
     const response = await tab.goto(page.url, { waitUntil: "networkidle", timeout: config.timeouts.pageLoadMs });
     if (!response?.ok()) throw new Error(`HTTP ${response?.status() ?? "no response"}`);
     const a11y = await runAxe(tab);
-    const shotRel = join("screenshots", target.name, `${pathSlug(page.path)}.png`);
-    await mkdir(join(deps.runDir, "screenshots", target.name), { recursive: true });
+    const shotRel = join(shotDir, `${pathSlug(page.path)}.png`);
+    await mkdir(join(deps.runDir, shotDir), { recursive: true });
     await tab.screenshot({ path: join(deps.runDir, shotRel), fullPage: true });
     const raw = await fetch(page.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.text());
     const seo = checkPageHtml(raw);
@@ -122,18 +149,19 @@ async function auditPage(deps: AuditorDeps, browser: Browser, page: PageRecord, 
 }
 
 /** One issue per group of pages that share a title. */
+export function titleCandidates(target: TargetConfig, pages: readonly Pick<PageRecord, "path" | "title" | "error">[]): IssueCandidate[] {
+  return duplicateTitleGroups(pages.filter((p) => !p.error)).map((group) => ({
+    target: target.name, kind: "seo", rule: "seo-title-duplicate", impact: "serious",
+    selector: "head > title", snippet: `<title>${group.title}</title>`,
+    message: `${group.paths.length} pages share the title "${group.title}".`, helpUrl: null,
+    pages: group.paths, sourceFile: headFile(target.folder), key: `seo-title-duplicate:${group.title}`,
+  }));
+}
+
 async function recordDuplicateTitles(deps: AuditorDeps): Promise<void> {
   const { target } = deps;
   await deps.ledger.update((draft) => {
-    const pages = targetRecord(draft, target.name).pages.filter((p) => !p.error);
-    for (const group of duplicateTitleGroups(pages)) {
-      upsertIssue(draft, {
-        target: target.name, kind: "seo", rule: "seo-title-duplicate", impact: "serious",
-        selector: "head > title", snippet: `<title>${group.title}</title>`,
-        message: `${group.paths.length} pages share the title "${group.title}".`, helpUrl: null,
-        pages: group.paths, sourceFile: headFile(target.folder), key: `seo-title-duplicate:${group.title}`,
-      }, now());
-    }
+    for (const c of titleCandidates(target, targetRecord(draft, target.name).pages)) upsertIssue(draft, c, now());
   });
 }
 
