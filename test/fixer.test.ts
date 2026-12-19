@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
-import { fixerCommand, isUsageLimit, trimOutput } from "../src/agents/fixer/command.js";
+import { fixerCommand, isUsageLimit, trimOutput, unsafeArgumentReason } from "../src/agents/fixer/command.js";
 import { branchName, groupIssues, shortSlug } from "../src/agents/fixer/group.js";
 import { fixGroup, runFixer, type FixerDeps } from "../src/agents/fixer/index.js";
 import { buildTask } from "../src/agents/fixer/task.js";
@@ -82,6 +82,16 @@ describe("the Fixer command", () => {
     const config = parseConfig(rawConfig, { CREW_FIXER_PROFILE: "anthropic-api", CREW_FIXER_MODEL: "claude-opus-5-5" });
     const { args } = fixerCommand(config.fixer, "/work/site", "/runs/task.md");
     expect(args.slice(6, 10)).toEqual(["--build-provider-profile", "anthropic-api", "--build-base-model", "claude-opus-5-5"]);
+  });
+
+  it("accepts plain arguments", () => {
+    const config = parseConfig(rawConfig);
+    expect(unsafeArgumentReason(fixerCommand(config.fixer, "/work/my-site_2", "/runs/2026-12-18/fixer/app-1a2b3c.attempt-1.task.md"))).toBeUndefined();
+  });
+
+  it.each(["/work/my site", "/work/$HOME", "/work/a[1]", "/work/`id`", "/work/a\nb", ""])("flags the folder %j", (folder) => {
+    const config = parseConfig(rawConfig);
+    expect(unsafeArgumentReason(fixerCommand(config.fixer, folder, "/runs/task.md"))).toMatch(/^crew error: refusing to launch tirion: argument/);
   });
 });
 
@@ -227,6 +237,14 @@ describe("fixGroup", () => {
     expect(h.prompts[1]).toContain("changed nothing");
     expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "needs_human", attempts: 2 });
     expect(h.repo.current).toBe("main");
+  });
+
+  it("fails an attempt with a flagged argument before launching Tirion", async () => {
+    h.deps.config = parseConfig(rawConfig, { CREW_FIXER_MODEL: "claude;rm -rf" });
+    const outcome = await fixGroup(h.deps, firstGroup(h));
+    expect(outcome).toMatchObject({ kind: "failed", reason: expect.stringContaining("crew error: refusing to launch tirion") as unknown });
+    expect(h.tirionCalls).toHaveLength(0);
+    expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "needs_human" });
   });
 
   it("records a timed-out run as a failure", async () => {

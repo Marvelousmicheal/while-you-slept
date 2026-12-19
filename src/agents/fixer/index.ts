@@ -7,7 +7,7 @@ import { moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { BASE_BRANCH, checkout, commitAll, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
-import { fixerCommand, isUsageLimit, trimOutput } from "./command.js";
+import { fixerCommand, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
 import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
 import { buildTask } from "./task.js";
 import type { SubagentOutcome, TirionRunner } from "./tirion.js";
@@ -80,8 +80,11 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
   const taskFile = resolve(logDir, `${group.slug}.attempt-${number}.task.md`);
   writeFileSync(taskFile, task);
   const folder = resolve(target.folder);
+  const command = fixerCommand(config.fixer, folder, taskFile);
+  const unsafe = unsafeArgumentReason(command);
+  if (unsafe) return { kind: "failed", reason: unsafe };
   log.info("tirion.start", { message: `${group.branch}: ${group.issues.length} issues, attempt ${number}`, branch: group.branch, file: group.file, taskFile });
-  const outcome = await deps.tirion(fixerCommand(config.fixer, folder, taskFile), {
+  const outcome = await deps.tirion(command, {
     cwd: folder,
     timeoutMs: config.fixer.timeoutMs,
     task,

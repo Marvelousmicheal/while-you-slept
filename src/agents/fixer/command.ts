@@ -28,6 +28,15 @@ export function fixerCommand(fixer: Pick<FixerConfig, "providerProfile" | "model
   };
 }
 
+const PLAIN_ARGUMENT = /^[A-Za-z0-9@._:/=+-]+$/;
+
+/** Why the command must not launch, or undefined when every argument is plain enough for the sandbox's allowlist guard. */
+export function unsafeArgumentReason(command: FixerCommand): string | undefined {
+  const unsafe = command.args.find((arg) => !PLAIN_ARGUMENT.test(arg));
+  if (unsafe === undefined) return undefined;
+  return `crew error: refusing to launch ${command.command}: argument ${JSON.stringify(unsafe)} has characters outside A-Z a-z 0-9 @ . _ : / = + -`;
+}
+
 const USAGE_LIMIT = [
   /usage limit/i,
   /limit (has been |was )?reached/i,
