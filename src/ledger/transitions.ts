@@ -13,7 +13,7 @@ import {
 const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
   found: ["assigned", "needs_human"],
   assigned: ["fixing", "needs_human"],
-  // Back to assigned when Tirion hit a usage limit: the fix was never tried.
+  // Back to assigned when Tirion hit a usage limit or never started: the fix was never tried.
   // A failed Tirion run is tried again (fixing -> fixing) until the attempts run out.
   fixing: ["fixing", "verifying", "assigned", "needs_human"],
   // The Gatekeeper may send an issue back to the Fixer once.

@@ -7,7 +7,7 @@ import { moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { BASE_BRANCH, checkout, commitAll, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
-import { fixerCommand, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
+import { fixerCommand, isLaunchRefusal, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
 import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
 import { buildTask } from "./task.js";
 import type { SubagentOutcome, TirionRunner } from "./tirion.js";
@@ -17,7 +17,7 @@ export interface FixerHandoff {
   target: string;
   groupsReady: number;
   groupsFailed: number;
-  /** Groups left for a later run because of `--max-fixes` or a usage limit. */
+  /** Groups left for a later run because of `--max-fixes`, a usage limit or a launch refusal. */
   groupsLeft: number;
   usageLimited: boolean;
   skipped: boolean;
@@ -34,7 +34,9 @@ export interface FixerDeps {
   maxFixes?: number;
 }
 
-export type FixOutcome = { kind: "ready" } | { kind: "failed"; reason: string } | { kind: "usage_limit"; reason: string };
+/** `usage_limit` and `launch_failed` mean no fix was tried: the group goes back to `assigned` without using an attempt. */
+export type DeferredOutcome = { kind: "usage_limit"; reason: string } | { kind: "launch_failed"; reason: string };
+export type FixOutcome = { kind: "ready" } | { kind: "failed"; reason: string } | DeferredOutcome;
 
 const now = (): string => new Date().toISOString();
 
@@ -93,6 +95,7 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
   log.info("tirion.finished", { message: `${outcome.status} in ${outcome.durationMs} ms`, branch: group.branch, status: outcome.status, output: trimOutput(outcome.output), logFile });
   const after = { head: await headSha(repo), status: await status(repo) };
   const changed = after.head !== before.head || after.status !== before.status;
+  if (isLaunchRefusal(outcome) && !changed) return { kind: "launch_failed", reason: `Tirion did not start: ${trimOutput(outcome.output, 300)}` };
   if (isUsageLimit(outcome.output) && (outcome.status !== "succeeded" || !changed)) {
     return { kind: "usage_limit", reason: `usage limit: ${trimOutput(outcome.output, 300)}` };
   }
@@ -106,6 +109,14 @@ async function park(deps: FixerDeps, group: IssueGroup, label: string): Promise<
   const repo = repoOf(deps);
   if (await stashChanges(repo, `${group.branch}: ${label}`)) deps.log.info("fixer.stashed", { message: `kept ${label} changes in git stash`, branch: group.branch });
   await checkout(repo, BASE_BRANCH);
+}
+
+async function putBack(deps: FixerDeps, group: IssueGroup, outcome: DeferredOutcome): Promise<void> {
+  await deps.ledger.update((draft) => moveIssues(draft, ids(group), "assigned", now(), { reason: outcome.reason }));
+  const data = { message: `${group.branch}: ${outcome.reason}`, branch: group.branch };
+  if (outcome.kind === "usage_limit") deps.log.warn("fixer.usage_limit", data);
+  else deps.log.error("fixer.launch_failed", data);
+  await park(deps, group, outcome.kind === "usage_limit" ? "usage-limited attempt" : "unlaunched attempt");
 }
 
 export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
@@ -124,10 +135,8 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
       await deps.ledger.update((draft) => moveIssues(draft, ids(group), "verifying", now(), { reason: null }));
       return outcome;
     }
-    if (outcome.kind === "usage_limit") {
-      await deps.ledger.update((draft) => moveIssues(draft, ids(group), "assigned", now(), { reason: outcome.reason }));
-      deps.log.warn("fixer.usage_limit", { message: `${group.branch}: ${outcome.reason}`, branch: group.branch });
-      await park(deps, group, "usage-limited attempt");
+    if (outcome.kind === "usage_limit" || outcome.kind === "launch_failed") {
+      await putBack(deps, group, outcome);
       return outcome;
     }
     deps.log.warn("fixer.attempt_failed", { message: `${group.branch}: ${outcome.reason}`, branch: group.branch });
@@ -156,6 +165,7 @@ export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
       handoff.usageLimited = true;
       break;
     }
+    if (outcome.kind === "launch_failed") continue;
     handoff.groupsLeft -= 1;
     if (outcome.kind === "ready") handoff.groupsReady += 1;
     else handoff.groupsFailed += 1;

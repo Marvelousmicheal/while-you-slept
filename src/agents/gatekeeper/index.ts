@@ -54,7 +54,7 @@ export interface GatekeeperDeps {
   sonar(pullRequest: number): Promise<Omit<SonarResult, "at">>;
 }
 
-type GroupResult = "pr_opened" | "needs_human" | "held" | "usage_limit";
+type GroupResult = "pr_opened" | "needs_human" | "held" | "usage_limit" | "launch_failed";
 
 interface CheckReport {
   decision: GateDecision;
@@ -205,7 +205,7 @@ export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Prom
     if (groupAttempts(group) >= deps.config.fixer.maxAttempts) return giveUp(deps, group, reason);
     deps.log.warn("gate.back_to_fixer", { message: `${group.branch}: ${reason}`, branch: group.branch });
     const outcome = await deps.refix(group, reason);
-    if (outcome.kind === "usage_limit") return "usage_limit";
+    if (outcome.kind === "usage_limit" || outcome.kind === "launch_failed") return outcome.kind;
     if (outcome.kind === "failed") return "needs_human";
   }
 }
@@ -223,7 +223,7 @@ async function verifyGroupThenReset(deps: GatekeeperDeps, group: IssueGroup): Pr
   }
 }
 
-const COUNTERS: Record<Exclude<GroupResult, "usage_limit">, keyof Pick<GatekeeperHandoff, "prsOpened" | "needsHuman" | "held">> = {
+const COUNTERS: Record<Exclude<GroupResult, "usage_limit" | "launch_failed">, keyof Pick<GatekeeperHandoff, "prsOpened" | "needsHuman" | "held">> = {
   pr_opened: "prsOpened",
   needs_human: "needsHuman",
   held: "held",
@@ -240,7 +240,7 @@ export async function runGatekeeper(deps: GatekeeperDeps): Promise<GatekeeperHan
     const result = await verifyGroupThenReset(deps, group);
     handoff.groupsChecked += 1;
     if (result === "usage_limit") handoff.usageLimited = true;
-    else handoff[COUNTERS[result]] += 1;
+    else if (result !== "launch_failed") handoff[COUNTERS[result]] += 1;
   }
   deps.log.info("gate.done", { message: `${handoff.prsOpened} PRs, ${handoff.needsHuman} need a human, ${handoff.held} held`, ...handoff });
   return handoff;

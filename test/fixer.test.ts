@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
-import { fixerCommand, isUsageLimit, trimOutput, unsafeArgumentReason } from "../src/agents/fixer/command.js";
+import { fixerCommand, isLaunchRefusal, isUsageLimit, trimOutput, unsafeArgumentReason } from "../src/agents/fixer/command.js";
 import { branchName, groupIssues, shortSlug } from "../src/agents/fixer/group.js";
 import { fixGroup, runFixer, type FixerDeps } from "../src/agents/fixer/index.js";
 import { buildTask } from "../src/agents/fixer/task.js";
@@ -103,6 +103,19 @@ describe("usage-limit detection", () => {
 
   it.each(["TypeError: cannot read property of undefined", "Edited src/App.js", ""])("ignores %s", (text) => expect(isUsageLimit(text)).toBe(false));
 
+  it.each([
+    "Sandbox command is not in commandAllowlist: an array subscript holding an expansion is evaluated as arithmetic, which runs code",
+    "Error: spawn tirion ENOENT",
+    "zsh: command not found: tirion",
+  ])("treats a failed run saying %s as a launch refusal", (output) => {
+    expect(isLaunchRefusal({ status: "failed", output })).toBe(true);
+  });
+
+  it("does not treat an ordinary failure or a finished run as a launch refusal", () => {
+    expect(isLaunchRefusal({ status: "failed", output: "TypeError: x is undefined" })).toBe(false);
+    expect(isLaunchRefusal({ status: "timed_out", output: "spawn tirion ENOENT" })).toBe(false);
+  });
+
   it("trims long output from the start", () => {
     expect(trimOutput("x".repeat(50), 10)).toBe(`…${"x".repeat(10)}`);
   });
@@ -135,6 +148,7 @@ describe("the Fixer task", () => {
 });
 
 const succeeded: SubagentOutcome = { status: "succeeded", exitCode: 0, output: "done", durationMs: 5 };
+const sandboxRefusal: SubagentOutcome = { status: "failed", exitCode: 1, output: "\nSandbox command is not in commandAllowlist: tirion", durationMs: 4 };
 
 interface Harness {
   deps: FixerDeps;
@@ -262,6 +276,18 @@ describe("fixGroup", () => {
     expect(h.tirionCalls).toHaveLength(1);
   });
 
+  it("puts the group back to assigned when the sandbox refuses to launch Tirion, without using an attempt", async () => {
+    h = await harness(() => sandboxRefusal);
+    expect(await fixGroup(h.deps, firstGroup(h))).toMatchObject({ kind: "launch_failed", reason: expect.stringContaining("Tirion did not start") as unknown });
+    const [stored] = h.deps.ledger.snapshot().issues;
+    expect(stored).toMatchObject({ state: "assigned", attempts: 0 });
+    expect(stored?.reason).toMatch(/commandAllowlist/);
+    expect(h.tirionCalls).toHaveLength(1);
+    expect(h.repo.current).toBe("main");
+    const logged = readFileSync(join(h.deps.runDir, "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { level: string; event: string });
+    expect(logged).toContainEqual(expect.objectContaining({ level: "error", event: "fixer.launch_failed" }));
+  });
+
   it("refuses to switch branches over someone else's uncommitted changes", async () => {
     h.repo.dirty = " M README.md";
     await expect(fixGroup(h.deps, firstGroup(h))).rejects.toThrow(/uncommitted changes/);
@@ -292,5 +318,16 @@ describe("runFixer", () => {
     const handoff = await runFixer(h.deps);
     expect(handoff).toMatchObject({ usageLimited: true, groupsLeft: 2 });
     expect(h.tirionCalls).toHaveLength(1);
+  });
+
+  it("moves on past a launch refusal and leaves the group for a later run", async () => {
+    const h = await harness(() => sandboxRefusal, [candidate({ sourceFile: appJs }), candidate({ rule: "label", selector: "input", sourceFile: headerJs })]);
+    const handoff = await runFixer(h.deps);
+    expect(handoff).toMatchObject({ usageLimited: false, groupsReady: 0, groupsFailed: 0, groupsLeft: 2 });
+    expect(h.tirionCalls).toHaveLength(2);
+    expect(h.deps.ledger.snapshot().issues.map((i) => [i.state, i.attempts])).toEqual([
+      ["assigned", 0],
+      ["assigned", 0],
+    ]);
   });
 });
