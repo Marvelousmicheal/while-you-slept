@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
 import { fixerCommand, isUsageLimit, trimOutput } from "../src/agents/fixer/command.js";
@@ -71,15 +72,15 @@ describe("branch naming", () => {
 describe("the Fixer command", () => {
   it("is built from the fixer config", () => {
     const config = parseConfig(rawConfig);
-    expect(fixerCommand(config.fixer, "/work/site", "fix it")).toEqual({
+    expect(fixerCommand(config.fixer, "/work/site", "/runs/fixer/x.attempt-1.task.md")).toEqual({
       command: "tirion",
-      args: ["-C", "/work/site", "--mode", "build", "--access", "workspace", "--build-provider-profile", "claude-plan", "--build-base-model", "claude-sonnet-5-5", "--prompt", "fix it"],
+      args: ["-C", "/work/site", "--mode", "build", "--access", "workspace", "--build-provider-profile", "claude-plan", "--build-base-model", "claude-sonnet-5-5", "--prompt", "@/runs/fixer/x.attempt-1.task.md"],
     });
   });
 
   it("follows the env overrides", () => {
     const config = parseConfig(rawConfig, { CREW_FIXER_PROFILE: "anthropic-api", CREW_FIXER_MODEL: "claude-opus-5-5" });
-    const { args } = fixerCommand(config.fixer, "/work/site", "task");
+    const { args } = fixerCommand(config.fixer, "/work/site", "/runs/task.md");
     expect(args.slice(6, 10)).toEqual(["--build-provider-profile", "anthropic-api", "--build-base-model", "claude-opus-5-5"]);
   });
 });
@@ -129,6 +130,13 @@ interface Harness {
   deps: FixerDeps;
   repo: FakeRepo;
   tirionCalls: string[][];
+  /** The task file's text, read when Tirion was called. */
+  prompts: string[];
+}
+
+function promptText(args: readonly string[]): string {
+  const file = args.at(-1) ?? "";
+  return file.startsWith("@") ? readFileSync(file.slice(1), "utf8") : "";
 }
 
 async function harness(tirion: (repo: FakeRepo) => SubagentOutcome, issues = [candidate({ sourceFile: appJs })]): Promise<Harness> {
@@ -139,13 +147,15 @@ async function harness(tirion: (repo: FakeRepo) => SubagentOutcome, issues = [ca
   });
   const repo = new FakeRepo();
   const tirionCalls: string[][] = [];
+  const prompts: string[] = [];
   const runner: TirionRunner = (command) => {
     tirionCalls.push(command.args);
+    prompts.push(promptText(command.args));
     return Promise.resolve(tirion(repo));
   };
   const target = testTarget({ folder: join(dir, "site") });
   const deps: FixerDeps = { config: parseConfig(rawConfig), target, ledger, log: new Logger(join(dir, "log.jsonl"), {}, false), runDir: dir, run: repo.run, tirion: runner };
-  return { deps, repo, tirionCalls };
+  return { deps, repo, tirionCalls, prompts };
 }
 
 function firstGroup(h: Harness) {
@@ -174,6 +184,34 @@ describe("fixGroup", () => {
     expect(stored).toMatchObject({ state: "verifying", branch: group.branch, attempts: 1 });
   });
 
+  it("passes the task as --prompt @<absolute path> to a file in the run's fixer folder", async () => {
+    const group = firstGroup(h);
+    await fixGroup(h.deps, group);
+    const [args] = h.tirionCalls;
+    expect(args?.at(-2)).toBe("--prompt");
+    const file = args?.at(-1)?.slice(1) ?? "";
+    expect(isAbsolute(file)).toBe(true);
+    expect(file).toBe(join(h.deps.runDir, "fixer", `${group.slug}.attempt-1.task.md`));
+    expect(h.prompts[0]).toContain("Selector: img.logo");
+  });
+
+  it("never puts shell-hazardous task text in argv", async () => {
+    const selector = 'a[href$="x"]';
+    const snippet = "<a href=\"$(rm -rf ~)\">`id` ${HOME}\nnext line</a>";
+    h = await harness(
+      (repo) => {
+        repo.edit();
+        return succeeded;
+      },
+      [candidate({ sourceFile: appJs, selector, snippet })],
+    );
+    await fixGroup(h.deps, firstGroup(h));
+    const argv = h.tirionCalls[0] ?? [];
+    for (const hazard of ["$", "`", "\n", "[", "href"]) expect(argv.some((arg) => arg.includes(hazard))).toBe(false);
+    expect(h.prompts[0]).toContain(selector);
+    expect(h.prompts[0]).toContain(snippet);
+  });
+
   it("reuses a branch that already exists instead of creating it again", async () => {
     const group = firstGroup(h);
     h.repo.heads.set(group.branch, "sha0");
@@ -186,7 +224,7 @@ describe("fixGroup", () => {
     h = await harness(() => succeeded);
     expect(await fixGroup(h.deps, firstGroup(h))).toMatchObject({ kind: "failed", reason: expect.stringContaining("changed nothing") as unknown });
     expect(h.tirionCalls).toHaveLength(2);
-    expect(h.tirionCalls[1]?.at(-1)).toContain("changed nothing");
+    expect(h.prompts[1]).toContain("changed nothing");
     expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "needs_human", attempts: 2 });
     expect(h.repo.current).toBe("main");
   });

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { resolveFixScope } from "../../config/fixScope.js";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
@@ -77,9 +77,11 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
   const number = groupAttempts(group);
   appendFileSync(logFile, `\n===== attempt ${number} at ${now()} =====\n`);
   const task = buildTask(group, { target: target.name, scope: resolveFixScope(config, target) }, previousFailure);
+  const taskFile = resolve(logDir, `${group.slug}.attempt-${number}.task.md`);
+  writeFileSync(taskFile, task);
   const folder = resolve(target.folder);
-  log.info("tirion.start", { message: `${group.branch}: ${group.issues.length} issues, attempt ${number}`, branch: group.branch, file: group.file });
-  const outcome = await deps.tirion(fixerCommand(config.fixer, folder, task), {
+  log.info("tirion.start", { message: `${group.branch}: ${group.issues.length} issues, attempt ${number}`, branch: group.branch, file: group.file, taskFile });
+  const outcome = await deps.tirion(fixerCommand(config.fixer, folder, taskFile), {
     cwd: folder,
     timeoutMs: config.fixer.timeoutMs,
     task,

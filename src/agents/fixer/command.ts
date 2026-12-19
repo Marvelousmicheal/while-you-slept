@@ -7,7 +7,8 @@ export interface FixerCommand {
 
 export const TIRION = "tirion";
 
-export function fixerCommand(fixer: Pick<FixerConfig, "providerProfile" | "model">, folder: string, task: string): FixerCommand {
+/** The task travels in a file: its selectors and snippets hold `$`, backticks and brackets that Omega's sandbox refuses in argv. */
+export function fixerCommand(fixer: Pick<FixerConfig, "providerProfile" | "model">, folder: string, taskFile: string): FixerCommand {
   return {
     command: TIRION,
     args: [
@@ -22,7 +23,7 @@ export function fixerCommand(fixer: Pick<FixerConfig, "providerProfile" | "model
       "--build-base-model",
       fixer.model,
       "--prompt",
-      task,
+      `@${taskFile}`,
     ],
   };
 }
