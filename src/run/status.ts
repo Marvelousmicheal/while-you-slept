@@ -1,4 +1,4 @@
-import { IMPACTS, ISSUE_STATES, type Issue, type Ledger, type TargetRecord } from "../ledger/schema.js";
+import { IMPACTS, ISSUE_STATES, type Issue, type Ledger, type Schedule, type TargetRecord } from "../ledger/schema.js";
 import { countHeldGroups, isHeld, isStillOpen } from "../ledger/transitions.js";
 
 function count<T extends string>(keys: readonly T[], values: readonly T[]): string {
@@ -18,9 +18,18 @@ function targetLines(record: TargetRecord, issues: readonly Issue[]): string[] {
   ];
 }
 
+export function scheduleLine(schedule: Schedule): string | null {
+  if (schedule.round === 0) return null;
+  const now = schedule.current ? `${schedule.current.target}'s turn ${schedule.current.turn} running` : "between turns";
+  const turns = Object.entries(schedule.turns).map(([name, n]) => `${name} ${n}`).join(", ");
+  return `Round ${schedule.round}: ${now}; turns taken: ${turns}`;
+}
+
 /** What `pnpm crew status` prints. */
 export function statusLines(ledger: Ledger): string[] {
   const lines = [`Run ${ledger.runId}: started ${ledger.startedAt}, ${ledger.endedAt ? `ended ${ledger.endedAt}` : "not finished"}, resumes ${ledger.resumes.length}`];
+  const schedule = scheduleLine(ledger.schedule);
+  if (schedule) lines.push(schedule);
   for (const record of Object.values(ledger.targets)) lines.push(...targetLines(record, ledger.issues.filter((i) => i.target === record.name)));
   return lines;
 }

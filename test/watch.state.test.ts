@@ -101,6 +101,15 @@ describe("dashboard view", () => {
     expect(view.reportAvailable).toBe(true);
   });
 
+  it("shows a card for each of three targets, including one not started yet", () => {
+    const ledger = sampleLedger();
+    ledger.targets.thesvg = { ...emptyTargetRecord("thesvg"), stage: "audited", pages: [page("/icon/github", { audited: true, a11yScore: 89, seoScore: 92 })] };
+    ledger.targets["kana-dojo"] = emptyTargetRecord("kana-dojo");
+    const view = buildView("2026-12-17", ledger, NO_FILES, QUIET);
+    expect(view.targets.map((t) => [t.name, t.stage])).toEqual([["site", "auditing"], ["thesvg", "audited"], ["kana-dojo", "pending"]]);
+    expect(view.summary).toMatchObject({ sites: 3, pagesAudited: 3, pagesTotal: 4 });
+  });
+
   it("is empty but valid before the ledger exists", () => {
     const view = buildView("2026-12-17", undefined, NO_FILES, QUIET);
     expect(view).toMatchObject({ runId: "2026-12-17", startedAt: null, status: "idle", targets: [], issues: [] });

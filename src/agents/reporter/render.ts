@@ -147,6 +147,10 @@ function humanLine(issue: Issue): string {
   return `- ${issue.rule} on ${issue.target}${issue.sourceFile ? ` in \`${issue.sourceFile.path}\`` : ""}: ${issue.reason ?? ""}${pr}`;
 }
 
+function turnsText(ledger: Ledger): string {
+  return Object.entries(ledger.schedule.turns).map(([name, n]) => `${name}: ${plural(n, "turn")}`).join(", ");
+}
+
 /** Built from the ledger alone, so `crew report` can rewrite it at any time. */
 export function renderReport(ledger: Ledger, order: readonly string[], generatedAt: string): string {
   const names = [...order.filter((n) => ledger.targets[n]), ...Object.keys(ledger.targets).filter((n) => !order.includes(n))];
@@ -168,6 +172,7 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
     `- Started: ${ledger.startedAt}`,
     `- ${ledger.endedAt ? "Ended" : "Report written"}: ${end}`,
     `- Duration: ${formatDuration(Date.parse(end) - Date.parse(ledger.startedAt))}`,
+    ...(ledger.schedule.round > 0 ? [`- Rounds of turns between sites: ${ledger.schedule.round} (${turnsText(ledger)})`] : []),
     `- Resumes: ${ledger.resumes.length === 0 ? "none" : ledger.resumes.length}`,
     ...ledger.resumes.map((r) => `  - ${r.at}: ${r.message}`),
     "",

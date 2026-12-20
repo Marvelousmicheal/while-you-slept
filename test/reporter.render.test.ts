@@ -83,6 +83,19 @@ describe("renderReport", () => {
     expect(text).toContain("| site | image-alt, seo-h1-missing | `src/Logo.tsx` | `night-shift/site/logo-abc123` | 1 |");
   });
 
+  it("counts all three sites in the summary, gives each its own section and lists the rounds", () => {
+    const l = newLedger("2026-12-20", START);
+    for (const name of ["confs.tech", "thesvg", "kana-dojo"]) {
+      l.targets[name] = { ...emptyTargetRecord(name), stage: "audited", pages: [page("/", { audited: true, a11yScore: 90, seoScore: 90 })] };
+      upsertIssue(l, candidate({ target: name }), START);
+    }
+    l.schedule = { round: 2, current: null, finished: ["confs.tech"], turns: { "confs.tech": 2, thesvg: 2, "kana-dojo": 1 } };
+    const text = renderReport(l, ["confs.tech", "thesvg", "kana-dojo"], "2026-12-20T06:00:00.000Z");
+    expect(text).toContain("**3 pages audited on 3 sites: 3 issues found");
+    expect(text.match(/^## (confs\.tech|thesvg|kana-dojo)$/gm)).toEqual(["## confs.tech", "## thesvg", "## kana-dojo"]);
+    expect(text).toContain("- Rounds of turns between sites: 2 (confs.tech: 2 turns, thesvg: 2 turns, kana-dojo: 1 turn)");
+  });
+
   it("shows empty fix and needs-human sections in phase 1", () => {
     expect(report).toMatch(/## Fixes opened as pull requests\n\nNone yet\.\n\n## Needs a human\n\nNone yet\.\n$/);
   });

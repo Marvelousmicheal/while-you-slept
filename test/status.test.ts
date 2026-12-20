@@ -37,6 +37,13 @@ describe("held groups", () => {
     expect(isHeld({ ...first, prUrl: "https://github.com/me/site/pull/2" })).toBe(false);
   });
 
+  it("shows the round and whose turn is running", () => {
+    const ledger = ledgerWithHeldGroup();
+    expect(statusLines(ledger)[1]).not.toMatch(/^Round/);
+    ledger.schedule = { round: 2, current: { target: "thesvg", turn: 2, workflow: "fix" }, finished: ["confs.tech"], turns: { "confs.tech": 2, thesvg: 2, "kana-dojo": 1 } };
+    expect(statusLines(ledger)[1]).toBe("Round 2: thesvg's turn 2 running; turns taken: confs.tech 2, thesvg 2, kana-dojo 1");
+  });
+
   it("shows in crew status as passed checks, PR held", () => {
     expect(statusLines(l)).toContain("  still open: 1; passed checks, PR held: 1 group(s), 2 issue(s)");
   });
