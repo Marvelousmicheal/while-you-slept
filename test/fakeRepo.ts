@@ -20,6 +20,8 @@ export class FakeRepo {
   current = "main";
   dirty = "";
   stashes = 0;
+  /** When set, every `gh` call fails with this message, as without network or auth. */
+  ghError = "";
   originUrl = "https://github.com/me/site.git";
   /** What `git diff --numstat main...HEAD` prints. */
   numstat = "3\t1\tsrc/App.js\n";
@@ -132,6 +134,7 @@ export class FakeRepo {
   }
 
   private gh(args: string[]): FileResult {
+    if (this.ghError) return fail(this.ghError);
     const head = args[args.indexOf("--head") + 1] ?? "";
     if (args[1] === "list") return ok(JSON.stringify(this.prs.filter((pr) => pr.head === head)));
     const number = this.prs.length + 1;

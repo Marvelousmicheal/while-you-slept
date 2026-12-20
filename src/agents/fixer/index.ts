@@ -9,6 +9,7 @@ import type { FileRunner } from "../../util/runFile.js";
 import { restoreGenerated } from "../../vcs/generated.js";
 import { BASE_BRANCH, checkout, commitAll, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
 import { fixerCommand, isLaunchRefusal, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
+import { checkExistingPr } from "./existingPr.js";
 import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
 import { buildTask } from "./task.js";
 import type { SubagentOutcome, TirionRunner } from "./tirion.js";
@@ -20,6 +21,8 @@ export interface FixerHandoff {
   groupsFailed: number;
   /** Groups left for a later run because of `--max-fixes`, a usage limit or a launch refusal. */
   groupsLeft: number;
+  /** Groups settled by a PR an earlier run opened (open or closed unmerged), with no Tirion run and no fix slot. */
+  prsFound: number;
   usageLimited: boolean;
   skipped: boolean;
 }
@@ -151,20 +154,29 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
   }
 }
 
-/** A launch refusal tries no fix, so it does not count against `maxFixes` and the next group gets its place. */
+/**
+ * A launch refusal tries no fix, so it does not count against `maxFixes` and the next group gets its place;
+ * neither does a group settled by a PR already on the fork.
+ */
 export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
   const { target, log } = deps;
   const groups = groupIssues(deps.ledger.snapshot().issues, target.name);
   const limit = Math.min(deps.maxFixes ?? groups.length, groups.length);
-  const handoff: FixerHandoff = { role: "fixer", target: target.name, groupsReady: 0, groupsFailed: 0, groupsLeft: groups.length, usageLimited: false, skipped: limit === 0 };
+  const handoff: FixerHandoff = { role: "fixer", target: target.name, groupsReady: 0, groupsFailed: 0, groupsLeft: groups.length, prsFound: 0, usageLimited: false, skipped: limit === 0 };
   if (limit === 0) {
     log.info("fixer.skipped", { message: groups.length === 0 ? "no open issues to fix" : "no fixes left in this turn's budget" });
     return handoff;
   }
   log.info("fixer.start", { message: `up to ${limit} of ${groups.length} issue groups`, groups: groups.map((g) => g.branch) });
-  for (const group of groups) {
+  for (const found of groups) {
     if (handoff.groupsReady + handoff.groupsFailed >= limit) break;
-    const outcome = await fixGroup(deps, group);
+    const check = await checkExistingPr(deps, found);
+    if (check.kind === "resolved") {
+      handoff.groupsLeft -= 1;
+      handoff.prsFound += 1;
+      continue;
+    }
+    const outcome = await fixGroup(deps, check.group);
     if (outcome.kind === "usage_limit") {
       handoff.usageLimited = true;
       break;
@@ -175,6 +187,6 @@ export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
     else handoff.groupsFailed += 1;
   }
   await checkout(repoOf(deps), BASE_BRANCH);
-  log.info("fixer.done", { message: `${handoff.groupsReady} ready, ${handoff.groupsFailed} failed, ${handoff.groupsLeft} left`, ...handoff });
+  log.info("fixer.done", { message: `${handoff.groupsReady} ready, ${handoff.groupsFailed} failed, ${handoff.prsFound} settled by an earlier PR, ${handoff.groupsLeft} left`, ...handoff });
   return handoff;
 }

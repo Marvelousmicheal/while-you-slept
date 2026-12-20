@@ -11,7 +11,7 @@ import { parseConfig } from "../src/config/load.js";
 import { resolveFixScope } from "../src/config/fixScope.js";
 import type { Issue } from "../src/ledger/schema.js";
 import { LedgerStore } from "../src/ledger/store.js";
-import { upsertIssue } from "../src/ledger/transitions.js";
+import { isAlreadyProposed, upsertIssue } from "../src/ledger/transitions.js";
 import { Logger } from "../src/log/logger.js";
 import { FakeRepo } from "./fakeRepo.js";
 import { candidate, tempDir, testTarget } from "./helpers.js";
@@ -292,6 +292,73 @@ describe("fixGroup", () => {
     h.repo.dirty = " M README.md";
     await expect(fixGroup(h.deps, firstGroup(h))).rejects.toThrow(/uncommitted changes/);
     expect(h.tirionCalls).toHaveLength(0);
+  });
+});
+
+describe("runFixer with a PR already on the fork", () => {
+  const fixes = (repo: FakeRepo): SubagentOutcome => {
+    repo.edit();
+    return succeeded;
+  };
+  const pr = (h: Harness, state: string, head = firstGroup(h).branch) => {
+    h.repo.prs.push({ url: "https://github.com/me/site/pull/1", number: 1, state, head });
+  };
+  const two = [candidate({ sourceFile: appJs }), candidate({ rule: "label", selector: "input", sourceFile: headerJs })];
+
+  it("records an open PR without running Tirion or using a fix slot, then fixes the next group", async () => {
+    const h = await harness(fixes, two);
+    const [first, second] = groupIssues(h.deps.ledger.snapshot().issues, "site");
+    pr(h, "OPEN", first?.branch);
+    const handoff = await runFixer({ ...h.deps, maxFixes: 1 });
+    expect(handoff).toMatchObject({ groupsReady: 1, prsFound: 1, groupsLeft: 0 });
+    expect(h.tirionCalls).toHaveLength(1);
+    const issues = h.deps.ledger.snapshot().issues;
+    const settled = issues.find((i) => i.branch === first?.branch);
+    expect(settled).toMatchObject({ state: "pr_opened", prUrl: "https://github.com/me/site/pull/1", attempts: 0, reason: "already proposed in https://github.com/me/site/pull/1, waiting for review" });
+    expect(isAlreadyProposed(settled!)).toBe(true);
+    expect(issues.find((i) => i.branch === second?.branch)?.state).toBe("verifying");
+    const events = readFileSync(join(h.deps.runDir, "log.jsonl"), "utf8");
+    expect(events).toContain('"event":"fixer.pr_exists"');
+  });
+
+  it("marks a group needs_human when its PR was closed without merging, without running Tirion", async () => {
+    const h = await harness(fixes);
+    pr(h, "CLOSED");
+    const handoff = await runFixer({ ...h.deps, maxFixes: 1 });
+    expect(handoff).toMatchObject({ groupsReady: 0, groupsFailed: 0, prsFound: 1 });
+    expect(h.tirionCalls).toHaveLength(0);
+    expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "needs_human", attempts: 0, reason: "a maintainer closed https://github.com/me/site/pull/1 without merging" });
+  });
+
+  it("fixes on a new -2 branch when the old PR was merged, and the Gatekeeper's grouping follows it", async () => {
+    const h = await harness(fixes);
+    const base = firstGroup(h).branch;
+    h.repo.heads.set(base, "sha-merged");
+    pr(h, "MERGED");
+    expect(await runFixer(h.deps)).toMatchObject({ groupsReady: 1, prsFound: 0 });
+    expect(h.repo.commands("git")).toContainEqual(["checkout", "-b", `${base}-2`, "main"]);
+    expect(h.repo.heads.get(base)).toBe("sha-merged");
+    const [verifying] = groupIssues(h.deps.ledger.snapshot().issues, "site", ["verifying"]);
+    expect(verifying).toMatchObject({ branch: `${base}-2`, slug: `${base.split("/").pop() ?? ""}-2` });
+  });
+
+  it("continues on a branch that exists without a PR", async () => {
+    const h = await harness(fixes);
+    const { branch } = firstGroup(h);
+    h.repo.heads.set(branch, "sha0");
+    expect(await runFixer(h.deps)).toMatchObject({ groupsReady: 1 });
+    expect(h.repo.commands("git")).toContainEqual(["checkout", branch]);
+    expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "verifying", branch });
+  });
+
+  it("warns and fixes as usual when gh fails", async () => {
+    const h = await harness(fixes);
+    h.repo.ghError = "gh: could not resolve host api.github.com";
+    const { branch } = firstGroup(h);
+    expect(await runFixer(h.deps)).toMatchObject({ groupsReady: 1, prsFound: 0 });
+    expect(h.tirionCalls).toHaveLength(1);
+    expect(h.deps.ledger.snapshot().issues[0]).toMatchObject({ state: "verifying", branch });
+    expect(readFileSync(join(h.deps.runDir, "log.jsonl"), "utf8")).toContain('"event":"fixer.pr_check_failed"');
   });
 });
 

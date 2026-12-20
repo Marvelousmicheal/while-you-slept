@@ -8,7 +8,7 @@ import { acceptHandoff, crewTools, crewWorkflow, fixerHandoffSchema, scoutHandof
 
 const SCOUT: ScoutHandoff = { role: "scout", target: "site", baseUrl: "http://localhost:1", pageCount: 2, sources: { seed: 1, sitemap: 1, crawl: 0 }, skipped: false };
 const AUDITOR: AuditorHandoff = { role: "auditor", target: "site", pagesTotal: 2, pagesAuditedNow: 2, pagesFailed: 0, issues: { a11y: 3, seo: 1 }, newIssues: 4, skipped: false };
-const FIXER: FixerHandoff = { role: "fixer", target: "site", groupsReady: 1, groupsFailed: 0, groupsLeft: 0, usageLimited: false, skipped: false };
+const FIXER: FixerHandoff = { role: "fixer", target: "site", groupsReady: 1, groupsFailed: 0, groupsLeft: 0, prsFound: 0, usageLimited: false, skipped: false };
 const GATEKEEPER: GatekeeperHandoff = { role: "gatekeeper", target: "site", groupsChecked: 1, prsOpened: 1, needsHuman: 0, held: 0, usageLimited: false, skipped: false };
 
 function fakeRoles(calls: string[], received: unknown[]): CrewRoles {

@@ -62,6 +62,8 @@ export const fixerHandoffSchema = z.object({
   groupsReady: z.number().int().nonnegative(),
   groupsFailed: z.number().int().nonnegative(),
   groupsLeft: z.number().int().nonnegative(),
+  // A default, so a checkpoint saved before this field existed still resumes.
+  prsFound: z.number().int().nonnegative().default(0),
   usageLimited: z.boolean(),
   skipped: z.boolean(),
 });
