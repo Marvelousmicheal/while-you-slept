@@ -310,6 +310,22 @@ describe("runFixer", () => {
     expect(h.repo.current).toBe("main");
   });
 
+  it("gives a launch-refused group's place in the budget to the next group", async () => {
+    let launches = 0;
+    const h = await harness(
+      (repo) => {
+        launches += 1;
+        if (launches === 1) return sandboxRefusal;
+        repo.edit();
+        return succeeded;
+      },
+      [candidate({ sourceFile: appJs }), candidate({ rule: "label", selector: "input", sourceFile: headerJs })],
+    );
+    const handoff = await runFixer({ ...h.deps, maxFixes: 1 });
+    expect(handoff).toMatchObject({ groupsReady: 1, groupsFailed: 0, groupsLeft: 1 });
+    expect(h.deps.ledger.snapshot().issues.map((i) => i.state).sort()).toEqual(["assigned", "verifying"]);
+  });
+
   it("stops at a usage limit and keeps the remaining groups open", async () => {
     const h = await harness(
       () => ({ status: "failed", exitCode: 1, output: "usage limit reached", durationMs: 1 }),

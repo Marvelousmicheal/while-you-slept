@@ -237,6 +237,13 @@ describe("runGatekeeper", () => {
     expect(s.repo.commands("git").some((args) => args[0] === "push")).toBe(false);
     expect(issueState(s)).toMatchObject({ state: "verifying", reason: expect.stringMatching(/--no-pr/) as unknown });
   });
+
+  it("does not check a held group again in a later --no-pr turn", async () => {
+    const s = await setup({ noPr: true });
+    await runGatekeeper(s.deps);
+    expect(await runGatekeeper(s.deps)).toMatchObject({ skipped: true, groupsChecked: 0 });
+    expect(s.builds()).toBe(1);
+  });
 });
 
 const OUT_OF_SCOPE = "40\t2\tscripts/build.js\n3\t1\tsrc/App.js\n";

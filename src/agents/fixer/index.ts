@@ -151,17 +151,19 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
   }
 }
 
+/** A launch refusal tries no fix, so it does not count against `maxFixes` and the next group gets its place. */
 export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
   const { target, log } = deps;
   const groups = groupIssues(deps.ledger.snapshot().issues, target.name);
-  const chosen = groups.slice(0, deps.maxFixes ?? groups.length);
-  const handoff: FixerHandoff = { role: "fixer", target: target.name, groupsReady: 0, groupsFailed: 0, groupsLeft: groups.length, usageLimited: false, skipped: chosen.length === 0 };
-  if (chosen.length === 0) {
-    log.info("fixer.skipped", { message: "no open issues to fix" });
+  const limit = Math.min(deps.maxFixes ?? groups.length, groups.length);
+  const handoff: FixerHandoff = { role: "fixer", target: target.name, groupsReady: 0, groupsFailed: 0, groupsLeft: groups.length, usageLimited: false, skipped: limit === 0 };
+  if (limit === 0) {
+    log.info("fixer.skipped", { message: groups.length === 0 ? "no open issues to fix" : "no fixes left in this turn's budget" });
     return handoff;
   }
-  log.info("fixer.start", { message: `${chosen.length} of ${groups.length} issue groups`, groups: chosen.map((g) => g.branch) });
-  for (const group of chosen) {
+  log.info("fixer.start", { message: `up to ${limit} of ${groups.length} issue groups`, groups: groups.map((g) => g.branch) });
+  for (const group of groups) {
+    if (handoff.groupsReady + handoff.groupsFailed >= limit) break;
     const outcome = await fixGroup(deps, group);
     if (outcome.kind === "usage_limit") {
       handoff.usageLimited = true;

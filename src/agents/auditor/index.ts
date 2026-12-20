@@ -164,17 +164,20 @@ async function recordDuplicateTitles(deps: AuditorDeps): Promise<void> {
   });
 }
 
+/** With no pages audited now and `skipped` set, this is the recorded audit a later turn hands to the Fixer. */
+export function auditorHandoff(snap: Ledger, target: string, pagesAuditedNow = 0, newIssues = 0, skipped = true): AuditorHandoff {
+  const pages = snap.targets[target]?.pages ?? [];
+  return { role: "auditor", target, pagesTotal: pages.length, pagesAuditedNow, pagesFailed: pages.filter((p) => p.error).length, issues: countIssues(snap, target), newIssues, skipped };
+}
+
 /** The ledger is saved after each page, so a restart audits only the pages still marked `audited: false`. */
 export async function runAuditor(deps: AuditorDeps): Promise<AuditorHandoff> {
   const { target, ledger, log } = deps;
   const before = ledger.snapshot();
   const record = before.targets[target.name];
   if (!record || !reached(record, "scouted")) throw new Error(`${target.name} has not been scouted; the Auditor needs the Scout's page list`);
-  const result = (pagesAuditedNow: number, newIssues: number, skipped: boolean): AuditorHandoff => {
-    const snap = ledger.snapshot();
-    const pages = snap.targets[target.name]?.pages ?? [];
-    return { role: "auditor", target: target.name, pagesTotal: pages.length, pagesAuditedNow, pagesFailed: pages.filter((p) => p.error).length, issues: countIssues(snap, target.name), newIssues, skipped };
-  };
+  const result = (pagesAuditedNow: number, newIssues: number, skipped: boolean): AuditorHandoff =>
+    auditorHandoff(ledger.snapshot(), target.name, pagesAuditedNow, newIssues, skipped);
   if (reached(record, "audited")) {
     log.info("audit.skipped", { message: "already audited" });
     return result(0, 0, true);
