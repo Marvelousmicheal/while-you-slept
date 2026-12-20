@@ -9,6 +9,7 @@ import type { Logger } from "../../log/logger.js";
 import type { CommandRunner } from "../../util/exec.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { invalidateMarker, markedBuild } from "../../vcs/buildMarker.js";
+import { withGeneratedRestored } from "../../vcs/generated.js";
 import type { Git } from "../../vcs/git.js";
 import { SITE_FILE_PAGES, auditPage, checkSiteFiles, siteCandidates, titleCandidates } from "../auditor/index.js";
 import { readSourceFiles } from "../auditor/sourceGuess.js";
@@ -36,7 +37,7 @@ export function testScript(packageJson: string): string | null {
   return script && !NPM_PLACEHOLDER.test(script) ? script : null;
 }
 
-export function testCommand(install: string): string {
+export function defaultTestCommand(install: string): string {
   const manager = /^(pnpm|yarn|bun)\b/.exec(install.trim())?.[1] ?? "npm";
   return `${manager} test`;
 }
@@ -88,19 +89,32 @@ async function reaudit(ctx: CheckContext, baseUrl: string, pages: readonly strin
   return result;
 }
 
+/** The command the Gatekeeper runs as the target's tests, or null with the reason none is run. */
+export function resolveTestCommand(target: TargetConfig, packageJson: string | null): { command: string } | { command: null; reason: string } {
+  if (target.testCommand === null) return { command: null, reason: "testCommand is null in crew.config.ts" };
+  if (target.testCommand !== undefined) return { command: target.testCommand };
+  if (packageJson === null || testScript(packageJson) === null) return { command: null, reason: "no test script in package.json" };
+  return { command: defaultTestCommand(target.install) };
+}
+
 export function realChecks(ctx: CheckContext): GatekeeperChecks {
   let baseUrl = ctx.target.baseUrl;
   const repo: Git = { run: ctx.run, cwd: ctx.target.folder };
+  const restoring = <T>(step: () => Promise<T>): Promise<T> => withGeneratedRestored(repo, ctx.target, ctx.log, step);
   return {
     rebuild: async () => {
-      const build = await markedBuild(repo, () => runChecked(ctx, "build", ctx.target.build, ctx.config.timeouts.buildMs), (outcome) => outcome.ok);
+      const timeoutMs = ctx.target.buildTimeoutMs ?? ctx.config.timeouts.buildMs;
+      const build = await markedBuild(repo, () => restoring(() => runChecked(ctx, "build", ctx.target.build, timeoutMs)), (outcome) => outcome.ok);
       if (build.ok) baseUrl = await ctx.restartSite();
       return build;
     },
     runTests: async () => {
-      const pkg = readPackageJson(ctx.target.folder);
-      if (pkg === null || testScript(pkg) === null) return null;
-      return runChecked(ctx, "tests", testCommand(ctx.target.install), ctx.config.gatekeeper.testMs);
+      const tests = resolveTestCommand(ctx.target, readPackageJson(ctx.target.folder));
+      if (tests.command === null) {
+        ctx.log.info("gate.tests.skipped", { message: tests.reason });
+        return null;
+      }
+      return restoring(() => runChecked(ctx, "tests", tests.command, ctx.target.testTimeoutMs ?? ctx.config.gatekeeper.testMs));
     },
     reaudit: (pages, shotDir) => reaudit(ctx, baseUrl, pages, shotDir),
     invalidateBuild: () => invalidateMarker(repo),

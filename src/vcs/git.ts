@@ -41,6 +41,18 @@ export function gitPath(repo: Git, path: string): Promise<string> {
   return git(repo, ["rev-parse", "--git-path", path]);
 }
 
+/** Tracked files that differ from HEAD, staged or not. */
+export async function changedTrackedFiles(repo: Git): Promise<string[]> {
+  const out = await git(repo, ["diff", "--name-only", "--no-renames", "HEAD"]);
+  return out.split("\n").filter(Boolean);
+}
+
+/** `:(literal)` keeps git from reading a file name as a pattern, so nothing but the named files is restored. */
+export async function restoreFromHead(repo: Git, paths: readonly string[]): Promise<void> {
+  if (paths.length === 0) return;
+  await git(repo, ["restore", "--source=HEAD", "--staged", "--worktree", "--", ...paths.map((path) => `:(literal)${path}`)]);
+}
+
 export function checkout(repo: Git, ref: string): Promise<string> {
   return git(repo, ["checkout", ref]);
 }

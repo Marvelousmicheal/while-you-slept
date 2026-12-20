@@ -6,6 +6,7 @@ import type { LedgerStore } from "../../ledger/store.js";
 import { moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import type { FileRunner } from "../../util/runFile.js";
+import { restoreGenerated } from "../../vcs/generated.js";
 import { BASE_BRANCH, checkout, commitAll, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
 import { fixerCommand, isLaunchRefusal, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
 import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
@@ -120,6 +121,7 @@ async function putBack(deps: FixerDeps, group: IssueGroup, outcome: DeferredOutc
 }
 
 export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
+  await restoreGenerated(repoOf(deps), deps.target, deps.log);
   await assertCleanFor(repoOf(deps), start.branch);
   let group = start;
   let failure = previousFailure;

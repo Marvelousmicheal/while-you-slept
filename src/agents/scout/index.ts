@@ -9,6 +9,7 @@ import type { Logger } from "../../log/logger.js";
 import type { CommandRunner } from "../../util/exec.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { decideFreshness, markedBuild, readMarker, readTreeState } from "../../vcs/buildMarker.js";
+import { restoreGenerated, withGeneratedRestored } from "../../vcs/generated.js";
 import { BASE_BRANCH, checkout, headSha, type Git } from "../../vcs/git.js";
 import { crawlSite } from "./crawl.js";
 import { mergePageLists, parseSitemap, sitemapPaths } from "./urls.js";
@@ -54,9 +55,13 @@ function repoOf(deps: ScoutDeps): Git {
   return { run: deps.run, cwd: deps.target.folder };
 }
 
-/** Never discards changes: a dirty tree stops the target instead of being reset. */
+/**
+ * Never discards changes: a dirty tree stops the target instead of being reset. Only the generated
+ * paths a build killed mid-way may have left changed are restored first.
+ */
 async function ensureOnCleanMain(deps: ScoutDeps): Promise<void> {
   const repo = repoOf(deps);
+  await restoreGenerated(repo, deps.target, deps.log);
   const tree = await readTreeState(repo);
   if (!tree.clean) {
     throw new Error(`${deps.target.name} has uncommitted changes on ${tree.branch}; commit or stash them so the crew can audit a clean ${BASE_BRANCH}`);
@@ -85,7 +90,8 @@ export async function ensureBuilt(deps: ScoutDeps): Promise<boolean> {
     return false;
   }
   deps.log.info("build.stale", { message: freshness.reason, reason: freshness.reason });
-  await markedBuild(repo, () => runStep("build", target.build, deps, config.timeouts.buildMs), () => true);
+  const timeoutMs = target.buildTimeoutMs ?? config.timeouts.buildMs;
+  await markedBuild(repo, () => withGeneratedRestored(repo, target, deps.log, () => runStep("build", target.build, deps, timeoutMs)), () => true);
   return true;
 }
 

@@ -23,6 +23,10 @@ export class FakeRepo {
   originUrl = "https://github.com/me/site.git";
   /** What `git diff --numstat main...HEAD` prints. */
   numstat = "3\t1\tsrc/App.js\n";
+  /** Tracked files that differ from HEAD, as `git diff --name-only HEAD` prints them. */
+  changed: string[] = [];
+  /** Paths passed to `git restore`, in order. */
+  readonly restored: string[] = [];
   private shaCounter = 0;
 
   readonly run: FileRunner = (command, args) => {
@@ -53,7 +57,8 @@ export class FakeRepo {
     const handlers: Record<string, () => FileResult> = {
       "rev-parse": () => this.revParse(rest),
       status: () => ok(this.dirty),
-      diff: () => ok(this.numstat),
+      diff: () => ok(rest.includes("--name-only") ? this.changed.join("\n") : this.numstat),
+      restore: () => this.restore(rest.slice(rest.indexOf("--") + 1)),
       checkout: () => this.checkout(rest),
       add: () => ok(),
       commit: () => this.commit(rest[1] ?? ""),
@@ -98,6 +103,13 @@ export class FakeRepo {
   private reset(base: string): FileResult {
     if (this.sha("HEAD") !== base) this.dirty = " M src/App.js";
     this.heads.set(this.current, base);
+    return ok();
+  }
+
+  private restore(pathspecs: string[]): FileResult {
+    const paths = pathspecs.map((spec) => spec.replace(/^:\(literal\)/, ""));
+    this.restored.push(...paths);
+    this.changed = this.changed.filter((path) => !paths.includes(path));
     return ok();
   }
 

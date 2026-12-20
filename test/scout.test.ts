@@ -101,6 +101,21 @@ describe("ensureBuilt", () => {
     expect(s.builds).toEqual([]);
   });
 
+  it.each([0, 1])("restores only the generated paths after a build that exits with %i", async (code) => {
+    const s = await setup(code);
+    s.deps.target.generatedPaths = ["public/sitemap.xml"];
+    const exec = s.deps.exec;
+    s.deps.exec = (command, options) => {
+      s.repo.changed = ["public/sitemap.xml", "src/keep.js"];
+      return exec(command, options);
+    };
+    const built = ensureBuilt(s.deps);
+    if (code === 0) await built;
+    else await expect(built).rejects.toThrow(/exited with code 1/);
+    expect(s.repo.restored).toEqual(["public/sitemap.xml"]);
+    expect(s.repo.changed).toEqual(["src/keep.js"]);
+  });
+
   it("leaves no marker when the build fails", async () => {
     const s = await setup(1);
     freshBuild(s, "sha-fix");

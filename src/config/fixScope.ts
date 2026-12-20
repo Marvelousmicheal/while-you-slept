@@ -48,13 +48,17 @@ export function defaultBlockedPaths(target: TargetConfig): string[] {
   return [...new Set([...DEFAULT_BLOCKED_PATHS, ...commandFiles(target)])];
 }
 
-/** Each field comes from the target, else from the crew-wide `fixScope`, else from the defaults. */
+/**
+ * Each field comes from the target, else from the crew-wide `fixScope`, else from the defaults.
+ * The target's generated paths are always blocked, since its build overwrites them.
+ */
 export function resolveFixScope(config: Pick<CrewConfig, "fixScope">, target: TargetConfig): FixScope {
   const own = target.fixScope;
   const crew = config.fixScope;
+  const blocked = own.blockedPaths ?? crew.blockedPaths ?? defaultBlockedPaths(target);
   return {
     allowedPaths: own.allowedPaths ?? crew.allowedPaths ?? defaultAllowedPaths(target),
-    blockedPaths: own.blockedPaths ?? crew.blockedPaths ?? defaultBlockedPaths(target),
+    blockedPaths: [...new Set([...blocked, ...target.generatedPaths])],
     maxChangedFiles: own.maxChangedFiles ?? crew.maxChangedFiles ?? DEFAULT_MAX_CHANGED_FILES,
     maxChangedLines: own.maxChangedLines ?? crew.maxChangedLines ?? DEFAULT_MAX_CHANGED_LINES,
   };

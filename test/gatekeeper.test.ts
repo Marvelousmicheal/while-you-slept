@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
 import { groupIssues, type IssueGroup } from "../src/agents/fixer/group.js";
 import type { FixOutcome } from "../src/agents/fixer/index.js";
-import { testCommand, testScript } from "../src/agents/gatekeeper/checks.js";
+import { defaultTestCommand, testScript } from "../src/agents/gatekeeper/checks.js";
 import { decideGate, type CheckOutcome } from "../src/agents/gatekeeper/decide.js";
 import { runGatekeeper, type GatekeeperDeps, type ReauditResult } from "../src/agents/gatekeeper/index.js";
 import { commitMessage } from "../src/agents/gatekeeper/pr.js";
@@ -51,8 +51,8 @@ describe("target tests", () => {
   });
 
   it("runs the tests with the install command's package manager", () => {
-    expect(testCommand("npm ci")).toBe("npm test");
-    expect(testCommand("pnpm install --frozen-lockfile")).toBe("pnpm test");
+    expect(defaultTestCommand("npm ci")).toBe("npm test");
+    expect(defaultTestCommand("pnpm install --frozen-lockfile")).toBe("pnpm test");
   });
 });
 

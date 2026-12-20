@@ -9,6 +9,7 @@ import type { FileRunner } from "../../util/runFile.js";
 import {
   BASE_BRANCH, branchExists, checkout, diffNumstat, ensureBranch, headSha, lastCommitSubject, originIsFork, pushBranch, remoteBranchSha, squashBranch, type Git,
 } from "../../vcs/git.js";
+import { restoreGenerated } from "../../vcs/generated.js";
 import { createPr, findPr, prNumberFromUrl, type GitHub, type PullRequest } from "../../vcs/github.js";
 import { groupAttempts, groupIssues, type IssueGroup } from "../fixer/group.js";
 import { refreshGroup, type FixOutcome } from "../fixer/index.js";
@@ -98,7 +99,7 @@ async function check(deps: GatekeeperDeps, group: IssueGroup): Promise<CheckRepo
   const decision = decideGate({ targeted: ids(group), known: knownIssueIds(deps, pages), found: audit.found, build, tests, auditErrors: audit.errors });
   const summary = [
     `build: ${build.ok ? "passed" : "failed"}`,
-    `tests: ${tests === null ? "no test script" : tests.ok ? "passed" : "failed"}`,
+    `tests: ${tests === null ? "not run" : tests.ok ? "passed" : "failed"}`,
     `re-audit of ${pages.length} page(s): ${decision.stillPresent.length} targeted issue(s) left, ${decision.newIssues.length} new`,
   ];
   deps.log.info("gate.checked", { message: `${group.branch}: ${decision.pass ? "pass" : decision.problems.join("; ")}`, branch: group.branch, pass: decision.pass });
@@ -189,6 +190,7 @@ async function giveUp(deps: GatekeeperDeps, group: IssueGroup, reason: string): 
 
 export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Promise<GroupResult> {
   const repo = repoOf(deps);
+  await restoreGenerated(repo, deps.target, deps.log);
   for (;;) {
     const group = refreshGroup(deps, start);
     const prUrl = group.issues.find((issue) => issue.prUrl)?.prUrl;

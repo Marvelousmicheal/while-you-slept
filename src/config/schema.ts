@@ -48,6 +48,14 @@ export const targetSchema = z.object({
   /** `client` pages build their head and content in the browser, so SEO checks read the rendered DOM. */
   rendering: z.enum(RENDERING_MODES).default("server"),
   fixScope: fixScopeSchema.default({}),
+  /** Tracked files the build rewrites; restored from HEAD after every build and never changed by a fix. */
+  generatedPaths: z.array(z.string().min(1)).default([]),
+  /** Overrides `timeouts.buildMs` for this target. */
+  buildTimeoutMs: z.number().int().positive().optional(),
+  /** Overrides the detected test command; `null` skips the target's tests. */
+  testCommand: z.string().min(1).nullable().optional(),
+  /** Overrides `gatekeeper.testMs` for this target. */
+  testTimeoutMs: z.number().int().positive().optional(),
 });
 
 export const timeoutsSchema = z.object({
@@ -91,6 +99,8 @@ export const crewConfigSchema = z.object({
   gatekeeper: gatekeeperSchema.prefault({}),
   /** Crew-wide defaults; a target's own `fixScope` wins field by field. */
   fixScope: fixScopeSchema.default({}),
+  /** Issue groups the Fixer handles in one target's turn before the next target's turn. */
+  fixesPerTurn: z.number().int().positive().default(1),
   targets: z.array(targetSchema).min(1),
 });
 
