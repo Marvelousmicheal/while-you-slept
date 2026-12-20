@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import rawConfig from "../crew.config.js";
 import { ensureBuilt, runScout, type ScoutDeps } from "../src/agents/scout/index.js";
 import { parseConfig } from "../src/config/load.js";
@@ -127,6 +127,32 @@ describe("ensureBuilt", () => {
 async function resumeAt(s: Setup, stage: TargetStage): Promise<void> {
   await s.deps.ledger.update((draft) => advanceStage(targetRecord(draft, s.deps.target.name), stage, "t"));
 }
+
+describe("runScout page discovery", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the path of sitemap URLs on a production host and fetches the page from the local base URL", async () => {
+    const s = await setup();
+    s.deps.target.seedPages = ["/", "/kana"];
+    const xml = "<urlset><url><loc>https://kanadojo.com/</loc></url><url><loc>https://kanadojo.com/kana</loc></url><url><loc>https://kanadojo.com/kanji/</loc></url></urlset>";
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", (url: URL) => {
+      fetched.push(url.href);
+      return Promise.resolve(new Response(xml, { headers: { "content-type": "application/xml" } }));
+    });
+    await runScout(s.deps);
+    const base = s.deps.target.baseUrl;
+    expect(fetched).toEqual([`${base}/sitemap.xml`]);
+    const pages = s.deps.ledger.snapshot().targets.site?.pages ?? [];
+    expect(pages.map((p) => [p.path, p.url, p.source])).toEqual([
+      ["/", `${base}/`, "seed"],
+      ["/kana", `${base}/kana`, "seed"],
+      ["/kanji", `${base}/kanji`, "sitemap"],
+    ]);
+  });
+});
 
 describe("runScout on resume", () => {
   it("rebuilds a stale build before an unfinished baseline audit", async () => {
