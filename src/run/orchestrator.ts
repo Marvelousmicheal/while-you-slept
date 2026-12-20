@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   AgentWorkflowRunner,
@@ -8,9 +8,10 @@ import {
   type AgentWorkflowCheckpoint,
   type AgentWorkflowRunOutput,
   type AgentWorkflowStreamEvent,
+  type JsonObject,
 } from "@future-agi/omega-core";
 import { chromium, type Browser } from "playwright";
-import { runAuditor } from "../agents/auditor/index.js";
+import { auditorHandoff, runAuditor } from "../agents/auditor/index.js";
 import { fixGroup, runFixer, type FixerDeps, type FixerHandoff } from "../agents/fixer/index.js";
 import { runTirionSubagent } from "../agents/fixer/tirion.js";
 import { realChecks } from "../agents/gatekeeper/checks.js";
@@ -22,12 +23,15 @@ import { runScout } from "../agents/scout/index.js";
 import { selectTargets } from "../config/load.js";
 import type { CrewConfig, TargetConfig } from "../config/schema.js";
 import { findResumePoint, resumeMessage } from "../ledger/resume.js";
+import type { TurnWorkflow } from "../ledger/schema.js";
 import { LedgerStore } from "../ledger/store.js";
+import { targetRecord } from "../ledger/transitions.js";
 import { Logger } from "../log/logger.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
 import { runCommand } from "../util/exec.js";
 import { runFile } from "../util/runFile.js";
-import { CREW_WORKFLOW_ID, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
+import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
+import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
 import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
 
 const now = (): string => new Date().toISOString();
@@ -46,8 +50,12 @@ interface RunContext {
   log: Logger;
   order: string[];
   options: RunOptions;
-  fixesLeft?: number;
-  /** Set once Tirion hits the plan's usage limit; later targets are then not fixed in this run. */
+}
+
+/** What one turn's roles report back to the round scheduler. */
+interface TurnState {
+  maxFixes: number;
+  fixesUsed: number;
   usageLimited: boolean;
 }
 
@@ -108,11 +116,10 @@ function fixerDeps(ctx: RunContext, target: TargetConfig): FixerDeps {
   };
 }
 
-async function fixer(ctx: RunContext, target: TargetConfig): Promise<FixerHandoff> {
-  const maxFixes = ctx.usageLimited ? 0 : ctx.fixesLeft;
-  const handoff = await runFixer({ ...fixerDeps(ctx, target), maxFixes });
-  if (ctx.fixesLeft !== undefined) ctx.fixesLeft = Math.max(0, ctx.fixesLeft - handoff.groupsReady - handoff.groupsFailed);
-  if (handoff.usageLimited) ctx.usageLimited = true;
+async function fixer(ctx: RunContext, target: TargetConfig, turn: TurnState): Promise<FixerHandoff> {
+  const handoff = await runFixer({ ...fixerDeps(ctx, target), maxFixes: turn.maxFixes });
+  turn.fixesUsed += handoff.groupsReady + handoff.groupsFailed;
+  if (handoff.usageLimited) turn.usageLimited = true;
   return handoff;
 }
 
@@ -137,7 +144,7 @@ function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: Target
   };
 }
 
-function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources): CrewRoles {
+function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources, turn: TurnState): CrewRoles {
   const deps = (agent: string) => ({
     config: ctx.config,
     target,
@@ -151,10 +158,10 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
   return {
     scout: () => runScout(deps("scout")),
     auditor: () => runAuditor({ ...deps("auditor"), runDir: ctx.paths.dir }),
-    fixer: () => fixer(ctx, target),
+    fixer: () => fixer(ctx, target, turn),
     gatekeeper: async () => {
       const handoff = await runGatekeeper(gatekeeperDeps(ctx, target, resources));
-      if (handoff.usageLimited) ctx.usageLimited = true;
+      if (handoff.usageLimited) turn.usageLimited = true;
       return handoff;
     },
     reporter: () =>
@@ -194,37 +201,53 @@ function failureOf(out: AgentWorkflowRunOutput): string {
   return failed ? `${failed.nodeId}: ${failed.error ?? "failed"}` : (out.statusReason ?? out.status);
 }
 
-async function runTarget(ctx: RunContext, target: TargetConfig, resources: TargetResources): Promise<void> {
+function turnInput(ctx: RunContext, target: string, workflow: TurnWorkflow): JsonObject {
+  if (workflow === "full") return { target };
+  return { target, handoff: JSON.parse(JSON.stringify(auditorHandoff(ctx.ledger.snapshot(), target))) as JsonObject };
+}
+
+/** Each turn has its own folder and journal run id, so a restart resumes only the turn that was running. */
+async function runTurnWorkflow(ctx: RunContext, target: TargetConfig, turn: Turn, crewRoles: CrewRoles): Promise<void> {
   const log = ctx.log.child({ agent: "omega", target: target.name });
-  const dir = join(ctx.paths.omega, target.name);
+  const dir = join(ctx.paths.omega, turnFolder(target.name, turn.number));
   await mkdir(dir, { recursive: true });
   const checkpointPath = join(dir, "checkpoint.json");
-  const journalPath = join(dir, "journal.json");
   const checkpoint = readCheckpoint(checkpointPath);
-  if (ctx.ledger.snapshot().targets[target.name]?.stage === "done") {
-    log.info("target.skipped", { message: "already done in this run's ledger" });
+  if (checkpoint?.phase === "finished") {
+    log.info("omega.turn_finished", { message: `turn ${turn.number} finished before the restart` });
     return;
   }
   const runner = new AgentWorkflowRunner({
-    runtime: new OmegaRuntime({ tools: crewTools(roles(ctx, target, resources), ctx.config.timeouts.stepMs, ctx.config.timeouts.fixStepMs) }),
-    journal: { store: new FileOmegaDurableTaskJournalStore(journalPath), runId: `${ctx.paths.runId}:${target.name}` },
+    runtime: new OmegaRuntime({ tools: crewTools(crewRoles, ctx.config.timeouts.stepMs, ctx.config.timeouts.fixStepMs) }),
+    journal: { store: new FileOmegaDurableTaskJournalStore(join(dir, "journal.json")), runId: turnRunId(ctx.paths.runId, target.name, turn.number) },
     onEvent: eventHandler(log, checkpointPath),
   });
-  const workflow = crewWorkflow();
-  const input = { target: target.name };
+  const workflow = crewWorkflow(turn.workflow);
+  const input = turnInput(ctx, target.name, turn.workflow);
   let out: AgentWorkflowRunOutput;
   if (checkpoint?.phase === "after_superstep") {
-    log.info("omega.resume", { message: `resuming workflow at ${checkpoint.nextNodeIds.join(", ") || "output"}`, checkpoint: checkpoint.id });
+    log.info("omega.resume", { message: `resuming turn ${turn.number} at ${checkpoint.nextNodeIds.join(", ") || "output"}`, checkpoint: checkpoint.id });
     out = await runner.resume(workflow, { input }, { checkpoint });
   } else {
-    if (checkpoint) await rm(checkpointPath, { force: true });
-    // A finished pass's journal would replay its tool results; a target with open issues needs a real new pass.
-    if (checkpoint?.phase === "finished") await rm(journalPath, { force: true });
-    log.info("omega.start", { message: `workflow ${CREW_WORKFLOW_ID}` });
+    log.info("omega.start", { message: `workflow ${CREW_WORKFLOW_IDS[turn.workflow]}, turn ${turn.number}` });
     out = await runner.run(workflow, { input });
   }
   if (out.status !== "succeeded") throw new Error(`Workflow for ${target.name} ${out.status}: ${failureOf(out)}`);
   log.info("omega.finished", { message: `${out.supersteps} supersteps`, output: out.output });
+}
+
+/** The server and browser are stopped after every turn, so the next target's turn starts with none running. */
+async function runTurn(ctx: RunContext, target: TargetConfig, turn: Turn): Promise<TurnOutcome> {
+  const state: TurnState = { maxFixes: turn.maxFixes, fixesUsed: 0, usageLimited: false };
+  const resources = new TargetResources(target, ctx.config.timeouts.serveReadyMs, ctx.log.child({ agent: "scout", target: target.name }));
+  const detach = onInterrupt(ctx.log, () => resources.close());
+  try {
+    await runTurnWorkflow(ctx, target, turn, roles(ctx, target, resources, state));
+  } finally {
+    detach();
+    await resources.close();
+  }
+  return { fixesUsed: state.fixesUsed, usageLimited: state.usageLimited };
 }
 
 /** So no server outlives the crew when the process is interrupted. */
@@ -254,26 +277,32 @@ async function openRun(config: CrewConfig, order: string[], options: RunOptions)
     });
     log.info("run.resumed", { message, runId });
   } else log.info("run.started", { message: `run ${runId}: ${order.join(", ")}`, runId });
-  return { config, paths, ledger, log, order, options, fixesLeft: options.maxFixes, usageLimited: false };
+  // Every target gets a record up front, so the report and the dashboard show all of them from the start.
+  await ledger.update((draft) => {
+    for (const name of order) targetRecord(draft, name);
+  });
+  return { config, paths, ledger, log, order, options };
+}
+
+function targetNamed(targets: readonly TargetConfig[], name: string): TargetConfig {
+  const target = targets.find((t) => t.name === name);
+  if (!target) throw new Error(`No target named ${name}`);
+  return target;
 }
 
 export async function runCrew(config: CrewConfig, options: RunOptions): Promise<number> {
   const targets = selectTargets(config, options.target);
   const ctx = await openRun(config, targets.map((t) => t.name), options);
-  let failures = 0;
-  for (const target of targets) {
-    const resources = new TargetResources(target, config.timeouts.serveReadyMs, ctx.log.child({ agent: "scout", target: target.name }));
-    const detach = onInterrupt(ctx.log, () => resources.close());
-    try {
-      await runTarget(ctx, target, resources);
-    } catch (error) {
-      failures += 1;
-      ctx.log.error("target.failed", { message: error instanceof Error ? error.message : String(error), target: target.name });
-    } finally {
-      detach();
-      await resources.close();
-    }
-  }
+  const { failed } = await runRounds({
+    ledger: ctx.ledger,
+    log: ctx.log,
+    order: ctx.order,
+    fixesPerTurn: config.fixesPerTurn,
+    maxFixes: options.maxFixes,
+    noPr: options.noPr,
+    runTurn: (turn) => runTurn(ctx, targetNamed(targets, turn.target), turn),
+  });
+  const failures = failed.length;
   const snap = ctx.ledger.snapshot();
   if (ctx.order.every((name) => snap.targets[name]?.stage === "done")) {
     await ctx.ledger.update((draft) => {

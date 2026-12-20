@@ -91,6 +91,23 @@ describe("crew workflow", () => {
   });
 });
 
+describe("turns", () => {
+  it("starts a later turn at the Fixer with the recorded audit as its handoff", async () => {
+    const calls: string[] = [];
+    const received: unknown[] = [];
+    const out = await runner(fakeRoles(calls, received), []).run(crewWorkflow("fix"), { input: { target: "site", handoff: { ...AUDITOR, skipped: true } } });
+    expect(out.status).toBe("succeeded");
+    expect(calls).toEqual(["fixer:site", "gatekeeper:site", "reporter:site"]);
+    expect(received[0]).toEqual({ ...AUDITOR, skipped: true });
+  });
+
+  it("refuses a fix turn without an audit handoff", async () => {
+    const out = await runner(fakeRoles([], []), []).run(crewWorkflow("fix"), { input: { target: "site" } });
+    expect(out.status).toBe("failed");
+  });
+
+});
+
 describe("acceptHandoff", () => {
   it("refuses a handoff from the wrong role or for another target", () => {
     expect(acceptHandoff(scoutHandoffSchema, SCOUT, "site", "scout")).toEqual(SCOUT);

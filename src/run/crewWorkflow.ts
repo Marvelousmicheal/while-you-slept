@@ -8,6 +8,7 @@ import {
   type AgentWorkflow,
   type JsonObject,
 } from "@future-agi/omega-core";
+import type { TurnWorkflow } from "../ledger/schema.js";
 import { z } from "zod";
 import type { AuditorHandoff } from "../agents/auditor/index.js";
 import type { FixerHandoff } from "../agents/fixer/index.js";
@@ -21,7 +22,10 @@ import type { ScoutHandoff } from "../agents/scout/index.js";
  * a crash repeats no finished work.
  */
 
-export const CREW_WORKFLOW_ID = "while-you-slept.phase2";
+export const CREW_WORKFLOW_IDS: Readonly<Record<TurnWorkflow, string>> = {
+  full: "while-you-slept.phase3",
+  fix: "while-you-slept.phase3.fix-turn",
+};
 export const ROLE_TOOLS = { scout: "scout", auditor: "auditor", fixer: "fixer", gatekeeper: "gatekeeper", reporter: "reporter" } as const;
 
 export interface CrewRoles {
@@ -139,9 +143,40 @@ export function crewTools(roles: CrewRoles, stepTimeoutMs: number, fixStepMs = s
   return registry;
 }
 
-export function crewWorkflow(): AgentWorkflow {
+type WorkflowStep = ReturnType<typeof toolStep>;
+
+function fixOnwards(auditorHandoff: string): WorkflowStep[] {
+  return [
+    toolStep("fixer", ROLE_TOOLS.fixer, {
+      arguments: { target: "{{input.target}}", handoff: auditorHandoff },
+      failOnError: true,
+    }),
+    toolStep("gatekeeper", ROLE_TOOLS.gatekeeper, {
+      arguments: { target: "{{input.target}}", handoff: "{{nodes.fixer.content}}" },
+      failOnError: true,
+    }),
+    toolStep("reporter", ROLE_TOOLS.reporter, {
+      arguments: { target: "{{input.target}}", handoff: "{{nodes.gatekeeper.content}}" },
+      failOnError: true,
+    }),
+    outputStep("output", { inputFrom: "nodes.reporter.content" }),
+  ];
+}
+
+/**
+ * A target's first turn scouts and audits; later turns go straight to the Fixer, given the audit the
+ * ledger recorded as `input.handoff`.
+ */
+export function crewWorkflow(kind: TurnWorkflow = "full"): AgentWorkflow {
+  if (kind === "fix") {
+    return defineWorkflow({
+      id: CREW_WORKFLOW_IDS.fix,
+      name: "While You Slept: fix, verify, report",
+      steps: [inputStep(), ...fixOnwards("{{input.handoff}}")],
+    }).workflow;
+  }
   return defineWorkflow({
-    id: CREW_WORKFLOW_ID,
+    id: CREW_WORKFLOW_IDS.full,
     name: "While You Slept: scout, audit, fix, verify, report",
     steps: [
       inputStep(),
@@ -150,19 +185,7 @@ export function crewWorkflow(): AgentWorkflow {
         arguments: { target: "{{input.target}}", handoff: "{{nodes.scout.content}}" },
         failOnError: true,
       }),
-      toolStep("fixer", ROLE_TOOLS.fixer, {
-        arguments: { target: "{{input.target}}", handoff: "{{nodes.auditor.content}}" },
-        failOnError: true,
-      }),
-      toolStep("gatekeeper", ROLE_TOOLS.gatekeeper, {
-        arguments: { target: "{{input.target}}", handoff: "{{nodes.fixer.content}}" },
-        failOnError: true,
-      }),
-      toolStep("reporter", ROLE_TOOLS.reporter, {
-        arguments: { target: "{{input.target}}", handoff: "{{nodes.gatekeeper.content}}" },
-        failOnError: true,
-      }),
-      outputStep("output", { inputFrom: "nodes.reporter.content" }),
+      ...fixOnwards("{{nodes.auditor.content}}"),
     ],
   }).workflow;
 }
