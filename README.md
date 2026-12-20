@@ -16,6 +16,20 @@ Built for the [Night Shift hackathon](https://www.wemakedevs.org/hackathons/nigh
 
 Every step is saved, so if the run is stopped it resumes from the last saved step without redoing work.
 
+## Three sites, taking turns
+
+The crew works on three open-source sites, each a fork cloned into `targets/`: [confs.tech](https://github.com/Marvelousmicheal/confs.tech), [theSVG](https://github.com/Marvelousmicheal/thesvg) and [KanaDojo](https://github.com/Marvelousmicheal/kana-dojo). A night is a series of rounds. In each round every site with work left gets one turn: its first turn scouts and audits it, and every turn lets the Fixer and Gatekeeper handle at most `fixesPerTurn` issue groups (default 1) before the next site's turn. Rounds repeat until no site has fixable work left, `--max-fixes` is spent or Tirion hits a usage limit. Each site's server and browser are stopped between turns. A site that fails (a broken build, a server that never answers) is logged and skipped for the rest of the run while the others go on. The ledger records the round and whose turn it is, so a restart resumes the right site, turn and step.
+
+Some builds rewrite tracked files (theSVG's `public/llms-full.txt` and `src/data/*.json` counters, KanaDojo's `public/sitemap.xml` and `robots.txt`). Each target lists these as `generatedPaths` in `crew.config.ts`: they are restored from `HEAD` after every build and never changed by a fix.
+
+```sh
+pnpm crew run                                      # all enabled sites, taking turns
+pnpm crew run --max-fixes 6                        # at most six issue groups tonight, over all sites
+pnpm crew run --target thesvg                      # one site only
+pnpm crew status                                   # progress, round and whose turn it is
+pnpm crew report                                   # write the morning report again
+```
+
 See [docs/PLAN.md](docs/PLAN.md) for the full design.
 
 ## Fixer model and provider
@@ -53,4 +67,4 @@ This starts a small read-only dashboard on 127.0.0.1. It shows headline numbers,
 
 ## Status
 
-Work in progress. Setup and run instructions will be added as the project takes shape.
+Phases 1 to 3 are built: scouting and auditing, fixes with Tirion verified by the Gatekeeper, and three sites taking turns. Phase 4 (hardening and a long dry run) is next.

@@ -34,15 +34,17 @@ found → assigned → fixing → verifying → pr_opened | needs_human
 
 ## How the crew runs on Omega
 
-Each target gets one Omega durable workflow (`src/run/crewWorkflow.ts`, built with `defineWorkflow` from `@future-agi/omega-core` and run by `AgentWorkflowRunner`):
+Each turn of a target runs one Omega durable workflow (`src/run/crewWorkflow.ts`, built with `defineWorkflow` from `@future-agi/omega-core` and run by `AgentWorkflowRunner`). A target's first turn runs the full workflow; later turns start at the Fixer, handed the audit the ledger recorded:
 
 ```
-input → scout → auditor → reporter → output
+first turn:  input → scout → auditor → fixer → gatekeeper → reporter → output
+later turns: input → fixer → gatekeeper → reporter → output
 ```
 
 - **Roles are Omega tools.** Scout, Auditor and Reporter are each registered as an Omega `tool` and run as a `toolStep`. Phase 1 needs no model, and Omega's `agentStep` drives an LLM agent, so the non-LLM roles use tool steps. The Fixer (phase 2) will be an LLM `agent` step in the same graph.
 - **Explicit handoffs.** Each step gets the previous role's output as its `handoff` argument (`{{nodes.scout.content}}`, `{{nodes.auditor.content}}`). The receiving role checks the handoff with a zod schema (right role, right target) before doing any work, and refuses it otherwise.
-- **Durable checkpoints.** The runner checkpoints after every superstep. The crew saves each checkpoint atomically to `runs/<date>/omega/<target>/checkpoint.json`, keeps a failed run's checkpoint separately in `checkpoint.failed.json`, and keeps Omega's tool journal in `journal.json`. On restart, `crew run` resumes the workflow from the last good checkpoint, so finished steps are not run again.
+- **Durable checkpoints.** The runner checkpoints after every superstep. The crew saves each checkpoint atomically to `runs/<date>/omega/<target>/turn-<n>/checkpoint.json`, keeps a failed run's checkpoint separately in `checkpoint.failed.json`, and keeps Omega's tool journal in `journal.json` under the run id `<runId>:<target>:turn-<n>`, so a finished turn's journal is never replayed as the next turn. On restart, `crew run` resumes the turn that was running from its last good checkpoint, so finished steps are not run again.
+- **Taking turns.** `runCrew` runs rounds (`src/run/rounds.ts`). In each round every target with work left gets one turn, in config order, and the Fixer handles at most `fixesPerTurn` issue groups per turn (default 1). Rounds repeat until no target has fixable work left, `--max-fixes` is spent or a usage limit is hit; targets not yet audited still get their first turn. A round that changes nothing ends the run. A target that fails is logged and skipped for the rest of the run. The ledger's `schedule` holds the round, whose turn is running, and each target's turn count, so a restart resumes the right target, turn and step. The log has `round.start` and `turn.start` lines with the round and target.
 - **The ledger stays the source of truth.** Every role reads the ledger first and skips work it already shows as done. For example, the Auditor audits only pages still marked `audited: false`. A step Omega replays after a crash in the middle of that step therefore repeats nothing.
 
 ## Targets
@@ -61,10 +63,13 @@ What the crew should know:
 - **KanaDojo** downloads many Google Fonts during the build. On a slow connection the first build can time out; a retry uses the cache. It builds without any `.env` values.
 - **KanaDojo and theSVG** ship their own `CLAUDE.md` / `AGENTS.md` files with instructions for AI agents. The crew's own prompts must take priority.
 - Run the builds with `NEXT_TELEMETRY_DISABLED=1`.
+- **Both Next.js builds rewrite tracked files**: theSVG `public/llms-full.txt`, `src/data/drawio-library-counts.json`, `src/data/excalidraw-library-counts.json` and `src/data/thesvg-version.json`; KanaDojo `public/sitemap.xml` and `public/robots.txt` (next-sitemap, with production URLs). Each target lists them as `generatedPaths`; the crew restores exactly those files from `HEAD` after every build, pass or fail, and blocks them for fixes. theSVG's `src/scripts/**` (build generators) is blocked too.
+- KanaDojo's sitemap lists `https://kanadojo.com/...`; the Scout keeps each path and audits it on `http://localhost:4103`.
 
 ## Hackathon checklist
 
 - [ ] Built with Tirion; repo connected to SonarQube; quality gate passing on main
+- [x] Three targets enabled (confs.tech, theSVG, KanaDojo), the crew taking turns between them (end-to-end run on all three still to do)
 - [ ] Runs on Omega for 6+ hours unattended; log saved in `runs/`
 - [ ] Pull-the-plug test: stop mid-job, restart, resumes from the last saved step
 - [ ] Demo video, 3 minutes or less
