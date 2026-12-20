@@ -1,9 +1,11 @@
+import { DEFAULT_BLOCKED_PATHS } from "./src/config/fixScope.js";
 import type { CrewConfigInput } from "./src/config/schema.js";
 
-// Commands come from docs/PLAN.md. theSVG and KanaDojo stay disabled until phase 3.
+// Commands come from docs/PLAN.md. pageCap applies to each target.
 const config: CrewConfigInput = {
   model: "anthropic:claude-haiku-5-5",
   pageCap: 40,
+  fixesPerTurn: 1,
   runsDir: "runs",
   timeouts: {
     installMs: 10 * 60_000,
@@ -52,7 +54,7 @@ const config: CrewConfigInput = {
     },
     {
       name: "thesvg",
-      enabled: false,
+      enabled: true,
       folder: "targets/thesvg",
       install: "pnpm install --frozen-lockfile",
       build: "pnpm run build",
@@ -63,14 +65,29 @@ const config: CrewConfigInput = {
       baseUrl: "http://localhost:4102",
       fork: "Marvelousmicheal/thesvg",
       sonarProjectKey: "Marvelousmicheal_thesvg",
-      seedPages: ["/", "/icon/github"],
+      seedPages: ["/", "/icon/github", "/icon/react", "/icon/typescript", "/icon/vercel"],
       sourceDirs: ["src", "public"],
       rendering: "server",
       env: { NEXT_TELEMETRY_DISABLED: "1" },
+      fixScope: {
+        allowedPaths: ["src/**", "public/**"],
+        // src/scripts holds the build's generator scripts, not page code.
+        blockedPaths: [...DEFAULT_BLOCKED_PATHS, "src/scripts/**"],
+      },
+      generatedPaths: [
+        "public/llms-full.txt",
+        "src/data/drawio-library-counts.json",
+        "src/data/excalidraw-library-counts.json",
+        "src/data/thesvg-version.json",
+      ],
+      // The generator chain plus `next build` of ~9,700 pages takes ~1 min 40 s here; leave room on a slow night.
+      buildTimeoutMs: 20 * 60_000,
+      // `test` runs the brand and UI suites of every workspace package, far longer than the crew default.
+      testTimeoutMs: 30 * 60_000,
     },
     {
       name: "kana-dojo",
-      enabled: false,
+      enabled: true,
       folder: "targets/kana-dojo",
       install: "npm ci",
       build: "npm run build",
@@ -80,10 +97,17 @@ const config: CrewConfigInput = {
       baseUrl: "http://localhost:4103",
       fork: "Marvelousmicheal/kana-dojo",
       sonarProjectKey: "Marvelousmicheal_kana-dojo",
-      seedPages: ["/", "/kana"],
-      sourceDirs: ["app", "features", "shared", "src", "public"],
+      seedPages: ["/", "/kana", "/kanji", "/vocabulary"],
+      sourceDirs: ["app", "features", "widgets", "entities", "shared", "core", "public"],
       rendering: "server",
       env: { NEXT_TELEMETRY_DISABLED: "1" },
+      fixScope: {
+        allowedPaths: ["app/**", "features/**", "widgets/**", "entities/**", "shared/**", "core/**", "public/**"],
+      },
+      // postbuild runs next-sitemap, which rewrites both files with production URLs.
+      generatedPaths: ["public/sitemap.xml", "public/robots.txt"],
+      // A cold build downloads many Google Fonts and can stall on a slow connection.
+      buildTimeoutMs: 20 * 60_000,
     },
   ],
 };
