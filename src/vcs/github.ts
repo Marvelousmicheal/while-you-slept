@@ -16,11 +16,33 @@ export interface PullRequest {
   number: number;
 }
 
+export type PrState = "open" | "merged" | "closed";
+
+export interface BranchPr extends PullRequest {
+  state: PrState;
+}
+
+const PR_STATES: Readonly<Record<string, PrState>> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
+
+async function listPrs(gh: GitHub, branch: string): Promise<BranchPr[]> {
+  const out = await mustRun(gh.run, "gh", ["pr", "list", "--repo", gh.repo, "--head", branch, "--state", "all", "--json", "url,number,state"], { cwd: gh.cwd, timeoutMs: 60_000 });
+  return prListSchema.parse(JSON.parse(out || "[]")).map((pr) => ({ url: pr.url, number: pr.number, state: PR_STATES[pr.state] ?? "closed" }));
+}
+
+/** The branch's PR on the fork that matters most: an open one, else a merged one, else a closed one. */
+export async function branchPr(gh: GitHub, branch: string): Promise<BranchPr | null> {
+  const prs = await listPrs(gh, branch);
+  for (const state of ["open", "merged", "closed"] as const) {
+    const found = prs.find((pr) => pr.state === state);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** An open or merged PR for the branch on the fork, so a repeated step never opens a second one. */
 export async function findPr(gh: GitHub, branch: string): Promise<PullRequest | null> {
-  const out = await mustRun(gh.run, "gh", ["pr", "list", "--repo", gh.repo, "--head", branch, "--state", "all", "--json", "url,number,state"], { cwd: gh.cwd, timeoutMs: 60_000 });
-  const live = prListSchema.parse(JSON.parse(out || "[]")).find((pr) => pr.state !== "CLOSED");
-  return live ? { url: live.url, number: live.number } : null;
+  const pr = await branchPr(gh, branch);
+  return pr && pr.state !== "closed" ? { url: pr.url, number: pr.number } : null;
 }
 
 export function prNumberFromUrl(url: string): number | null {
