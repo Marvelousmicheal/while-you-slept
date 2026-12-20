@@ -1,10 +1,10 @@
 import { mkdir, readdir, readFile, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomic } from "../util/atomicWrite.js";
-import { ledgerSchema, type Ledger } from "./schema.js";
+import { emptySchedule, ledgerSchema, type Ledger } from "./schema.js";
 
 export function newLedger(runId: string, startedAt: string): Ledger {
-  return { version: 1, runId, startedAt, endedAt: null, resumes: [], targets: {}, issues: [] };
+  return { version: 1, runId, startedAt, endedAt: null, resumes: [], targets: {}, issues: [], schedule: emptySchedule() };
 }
 
 export async function readLedger(path: string): Promise<Ledger | undefined> {

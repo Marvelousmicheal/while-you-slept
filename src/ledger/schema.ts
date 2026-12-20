@@ -84,6 +84,24 @@ export const targetRecordSchema = z.object({
   finishedAt: z.string().nullable(),
 });
 
+/** `full` runs scout and auditor first; `fix` starts at the Fixer with the recorded audit. */
+export const TURN_WORKFLOWS = ["full", "fix"] as const;
+
+export const scheduleSchema = z.object({
+  /** 0 until the first round starts. */
+  round: z.number().int().nonnegative(),
+  /** Whose turn is running; a restart resumes this turn's Omega checkpoint. Null between turns. */
+  current: z.object({ target: z.string(), turn: z.number().int().positive(), workflow: z.enum(TURN_WORKFLOWS) }).nullable(),
+  /** Targets whose turn in the current round is over. */
+  finished: z.array(z.string()),
+  /** Turns started per target in this run. */
+  turns: z.record(z.string(), z.number().int().nonnegative()),
+});
+
+export function emptySchedule(): Schedule {
+  return { round: 0, current: null, finished: [], turns: {} };
+}
+
 export const ledgerSchema = z.object({
   version: z.literal(1),
   runId: z.string(),
@@ -92,6 +110,8 @@ export const ledgerSchema = z.object({
   resumes: z.array(z.object({ at: z.string(), message: z.string() })),
   targets: z.record(z.string(), targetRecordSchema),
   issues: z.array(issueSchema),
+  // A function default, so each ledger gets its own object; older ledgers have no schedule.
+  schedule: scheduleSchema.default(emptySchedule),
 });
 
 export type IssueState = z.infer<typeof issueStateSchema>;
@@ -105,6 +125,8 @@ export type CheckResult = z.infer<typeof checkResultSchema>;
 export type PageRecord = z.infer<typeof pageSchema>;
 export type TargetRecord = z.infer<typeof targetRecordSchema>;
 export type Ledger = z.infer<typeof ledgerSchema>;
+export type Schedule = z.infer<typeof scheduleSchema>;
+export type TurnWorkflow = (typeof TURN_WORKFLOWS)[number];
 
 export type IssueCandidate = Pick<
   Issue,

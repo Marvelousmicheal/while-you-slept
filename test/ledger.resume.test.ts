@@ -40,6 +40,18 @@ describe("findResumePoint", () => {
     expect(resumeMessage(point)).toBe("resumed at issue 2 of 3, step: verifying (b: audited)");
   });
 
+  it("resumes at the target whose turn was running, with the round and turn", () => {
+    const ledger = newLedger("r", AT);
+    ledger.targets.a = { ...emptyTargetRecord("a"), stage: "audited" };
+    ledger.targets.b = { ...emptyTargetRecord("b"), stage: "audited" };
+    upsertIssue(ledger, candidate({ target: "a" }), AT);
+    upsertIssue(ledger, candidate({ target: "b" }), AT);
+    ledger.schedule = { round: 3, current: { target: "b", turn: 3, workflow: "fix" }, finished: ["a"], turns: { a: 3, b: 3 } };
+    expect(resumeMessage(findResumePoint(ledger, ["a", "b"]))).toBe("resumed at issue 1 of 2, step: found (b: audited), round 3, b turn 3");
+    ledger.schedule.current = null;
+    expect(resumeMessage(findResumePoint(ledger, ["a", "b"]))).toBe("resumed at issue 1 of 2, step: found (a: audited), round 3, between turns");
+  });
+
   it("reports done when every target is done", () => {
     const ledger = newLedger("r", AT);
     ledger.targets.a = { ...emptyTargetRecord("a"), stage: "done" };
