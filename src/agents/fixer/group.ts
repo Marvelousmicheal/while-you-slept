@@ -37,6 +37,10 @@ export function branchName(target: string, key: string): string {
   return `${FIX_BRANCH_PREFIX}${target}/${shortSlug(key)}`;
 }
 
+export function branchSlug(branch: string): string {
+  return branch.split("/").pop() ?? branch;
+}
+
 function worstImpact(issues: readonly Issue[]): number {
   return Math.max(...issues.map((issue) => IMPACTS.indexOf(issue.impact)));
 }
@@ -48,13 +52,11 @@ export function groupIssues(issues: readonly Issue[], target: string, states: re
     const key = groupKey(issue);
     byKey.set(key, [...(byKey.get(key) ?? []), issue]);
   }
-  const groups = [...byKey].map(([key, members]) => ({
-    key,
-    file: members[0]?.sourceFile?.path ?? null,
-    slug: shortSlug(key),
-    branch: branchName(target, key),
-    issues: members,
-  }));
+  const groups = [...byKey].map(([key, members]) => {
+    // The Fixer may have moved the group to a suffixed branch, since the default one's PR was merged.
+    const branch = members.find((issue) => issue.branch)?.branch ?? branchName(target, key);
+    return { key, file: members[0]?.sourceFile?.path ?? null, slug: branchSlug(branch), branch, issues: members };
+  });
   return groups.sort((a, b) => worstImpact(b.issues) - worstImpact(a.issues) || a.key.localeCompare(b.key));
 }
 

@@ -40,9 +40,13 @@ describe("issue transitions", () => {
   });
 
   it("rejects illegal moves", () => {
-    expect(() => transitionIssue(foundIssue(), "pr_opened", AT)).toThrow(/cannot move from found to pr_opened/);
+    expect(() => transitionIssue(foundIssue(), "verifying", AT)).toThrow(/cannot move from found to verifying/);
     expect(canTransition("pr_opened", "fixing")).toBe(false);
     expect(canTransition("needs_human", "found")).toBe(false);
+  });
+
+  it("moves a found issue straight to pr_opened when an earlier run's PR is still open", () => {
+    expect(transitionIssue(foundIssue(), "pr_opened", AT)).toMatchObject({ state: "pr_opened", attempts: 0 });
   });
 
   it("keeps the reason given for needs_human", () => {

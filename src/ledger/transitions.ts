@@ -11,11 +11,12 @@ import {
 } from "./schema.js";
 
 const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
-  found: ["assigned", "needs_human"],
-  assigned: ["fixing", "needs_human"],
+  // Straight to pr_opened when the fork already has an open PR for the group's branch.
+  found: ["assigned", "needs_human", "pr_opened"],
+  assigned: ["fixing", "needs_human", "pr_opened"],
   // Back to assigned when Tirion hit a usage limit or never started: the fix was never tried.
   // A failed Tirion run is tried again (fixing -> fixing) until the attempts run out.
-  fixing: ["fixing", "verifying", "assigned", "needs_human"],
+  fixing: ["fixing", "verifying", "assigned", "needs_human", "pr_opened"],
   // The Gatekeeper may send an issue back to the Fixer once.
   verifying: ["pr_opened", "fixing", "needs_human"],
   pr_opened: [],
@@ -29,6 +30,17 @@ export function countPullRequests(issues: readonly Issue[]): number {
 
 export function isTerminal(state: IssueState): boolean {
   return TERMINAL_STATES.includes(state);
+}
+
+const ALREADY_PROPOSED = "already proposed in ";
+
+export function alreadyProposedReason(prUrl: string): string {
+  return `${ALREADY_PROPOSED}${prUrl}, waiting for review`;
+}
+
+/** A PR an earlier run opened and nobody has merged yet; tonight's run made no new fix for it. */
+export function isAlreadyProposed(issue: Issue): boolean {
+  return issue.state === "pr_opened" && (issue.reason?.startsWith(ALREADY_PROPOSED) ?? false);
 }
 
 export const HELD_REASON = "checks passed; PR not opened (--no-pr)";
