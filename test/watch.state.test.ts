@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Ledger } from "../src/ledger/schema.js";
 import { newLedger } from "../src/ledger/store.js";
-import { emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
+import { alreadyProposedReason, emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
 import { runPaths } from "../src/run/runDir.js";
 import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText, timelineMarker } from "../src/watch/logEntries.js";
 import { ruleTitle } from "../src/watch/ruleTitles.js";
@@ -108,6 +108,15 @@ describe("dashboard view", () => {
     const view = buildView("2026-12-17", ledger, NO_FILES, QUIET);
     expect(view.targets.map((t) => [t.name, t.stage])).toEqual([["site", "auditing"], ["thesvg", "audited"], ["kana-dojo", "pending"]]);
     expect(view.summary).toMatchObject({ sites: 3, pagesAudited: 3, pagesTotal: 4 });
+  });
+
+  it("counts a PR an earlier run opened as a PR on the dashboard", () => {
+    const ledger = sampleLedger();
+    const url = "https://github.com/o/r/pull/7";
+    Object.assign(ledger.issues[0]!, { state: "pr_opened", prUrl: url, reason: alreadyProposedReason(url) });
+    const view = buildView("2026-12-17", ledger, NO_FILES, QUIET);
+    expect(view.summary).toMatchObject({ prsOpened: 2, needsHuman: 0 });
+    expect(view.issues.find((i) => i.prUrl === url)?.state).toBe("pr_opened");
   });
 
   it("is empty but valid before the ledger exists", () => {

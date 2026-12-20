@@ -1,6 +1,6 @@
 import { IMPACTS, type Issue, type Ledger, type TargetRecord } from "../../ledger/schema.js";
 import { pathSlug } from "../../util/hash.js";
-import { countHeldGroups, countPullRequests, isHeld, isStillOpen } from "../../ledger/transitions.js";
+import { countHeldGroups, countPullRequests, isAlreadyProposed, isHeld, isStillOpen } from "../../ledger/transitions.js";
 import { formatDuration } from "../../util/time.js";
 
 const IMPACT_ORDER = [...IMPACTS].reverse();
@@ -124,7 +124,8 @@ function fixesSection(ledger: Ledger): string[] {
     const first = issues[0];
     if (!first) continue;
     const c = groupCells(issues, first);
-    lines.push(`| ${c.target} | ${c.rules} | ${c.file} | [#${url.split("/").pop() ?? ""}](${url}) | ${sonarCell(first)} | ${c.attempts} | ${screenshotsCell(first, ledger)} |`);
+    const note = isAlreadyProposed(first) ? " (already open)" : "";
+    lines.push(`| ${c.target} | ${c.rules} | ${c.file} | [#${url.split("/").pop() ?? ""}](${url})${note} | ${sonarCell(first)} | ${c.attempts} | ${screenshotsCell(first, ledger)} |`);
   }
   return [...lines, ""];
 }

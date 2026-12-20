@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderReport } from "../src/agents/reporter/render.js";
 import { newLedger } from "../src/ledger/store.js";
-import { emptyTargetRecord, HELD_REASON, upsertIssue } from "../src/ledger/transitions.js";
+import { alreadyProposedReason, emptyTargetRecord, HELD_REASON, upsertIssue } from "../src/ledger/transitions.js";
 import { candidate, page } from "./helpers.js";
 
 const START = "2026-12-17T22:00:00.000Z";
@@ -94,6 +94,16 @@ describe("renderReport", () => {
     expect(text).toContain("**3 pages audited on 3 sites: 3 issues found");
     expect(text.match(/^## (confs\.tech|thesvg|kana-dojo)$/gm)).toEqual(["## confs.tech", "## thesvg", "## kana-dojo"]);
     expect(text).toContain("- Rounds of turns between sites: 2 (confs.tech: 2 turns, thesvg: 2 turns, kana-dojo: 1 turn)");
+  });
+
+  it("counts a PR an earlier run opened as a PR, notes it as already open and not as still open", () => {
+    const l = ledger();
+    const url = "https://github.com/me/site/pull/1";
+    for (const issue of l.issues) Object.assign(issue, { state: "pr_opened", prUrl: url, branch: "night-shift/site/logo-abc123", reason: alreadyProposedReason(url) });
+    const text = renderReport(l, ["site"], "2026-12-18T06:00:00.000Z");
+    expect(text).toContain("1 pull request opened");
+    expect(text).toContain("0 still open");
+    expect(text).toContain(`[#1](${url}) (already open)`);
   });
 
   it("shows empty fix and needs-human sections in phase 1", () => {
