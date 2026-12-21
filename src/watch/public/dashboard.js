@@ -235,7 +235,7 @@ function progressBlock(target, index) {
   return el("div", {}, [
     el("p", { className: "progress-row" }, [
       el("span", { id: labelId, text: "Pages audited" }),
-      el("strong", { className: "num", text: `pages ${done} of ${total}` }),
+      el("strong", { text: `pages ${done} of ${total}` }),
     ]),
     el("progress", { max: Math.max(total, 1), value: done, "aria-labelledby": labelId, "aria-valuetext": `${done} of ${total} pages` }),
   ]);
@@ -251,7 +251,7 @@ function score(label, value) {
   const text = value === null ? [el("span", { text: "–" }), el("small", { text: " not scored" })] : [String(value), el("small", { text: " / 100" })];
   return el("div", { className: "score" }, [
     el("dt", { text: label }),
-    el("dd", {}, [el("span", { className: "score-value num" }, text), scoreBar(value)]),
+    el("dd", {}, [el("span", { className: "score-value" }, text), scoreBar(value)]),
   ]);
 }
 
@@ -302,7 +302,7 @@ function ensureColumns() {
   for (const { id, label } of BOARD_COLUMNS) {
     const headingId = `column-${id}`;
     const listId = `${headingId}-cards`;
-    const count = el("span", { className: "count num", text: "0" });
+    const count = el("span", { className: "count", text: "0" });
     const list = el("ul", { id: listId, className: "column-list", "aria-labelledby": headingId });
     const more = el("button", { type: "button", className: "button column-more", "aria-expanded": "false", "aria-controls": listId, hidden: true });
     const column = { label, list, count, more, expanded: false };
@@ -360,7 +360,7 @@ function problemCard(problem, key) {
     ]),
     el("p", { className: "issue-title", text: problemTitle(problem) }),
     el("code", { className: "issue-rule", text: problem.rules.join(", ") }),
-    el("p", { className: "issue-meta" }, [el("span", { className: "num", text: extent }), source]),
+    el("p", { className: "issue-meta" }, [el("span", { text: extent }), source]),
     pr,
   ]);
   card.dataset.key = key;

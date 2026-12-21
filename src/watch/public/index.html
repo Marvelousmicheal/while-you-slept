@@ -22,7 +22,7 @@
           <p class="run-meta">
             <time id="run-date" class="run-date">Loading run…</time>
             <span class="sep" aria-hidden="true">·</span>
-            <span id="run-clock" class="num">Waiting for the ledger</span>
+            <span id="run-clock">Waiting for the ledger</span>
           </p>
         </div>
         <div class="masthead-actions">
@@ -46,29 +46,29 @@
     </header>
 
     <main id="main" tabindex="-1">
-      <p id="wait-notice" class="container wait-notice num" role="status"></p>
+      <p id="wait-notice" class="container wait-notice" role="status"></p>
       <section class="container section" aria-labelledby="stats-heading">
-        <h2 id="stats-heading" class="section-label">Tonight at a glance</h2>
+        <div class="section-head"><h2 id="stats-heading" class="section-label">Tonight at a glance</h2></div>
         <dl class="stats">
           <div class="stat">
             <dt>Pages audited</dt>
-            <dd><span class="stat-value num" data-stat="pagesAudited">0</span> <span class="stat-note num" id="stat-pages-total"></span></dd>
+            <dd><span class="stat-value" data-stat="pagesAudited">0</span> <span class="stat-note" id="stat-pages-total"></span></dd>
           </div>
           <div class="stat">
             <dt>Problems found</dt>
-            <dd><span class="stat-value num" data-stat="problems">0</span> <span class="stat-note num" id="stat-elements"></span></dd>
+            <dd><span class="stat-value" data-stat="problems">0</span> <span class="stat-note" id="stat-elements"></span></dd>
           </div>
           <div class="stat" data-good>
             <dt>Fixed</dt>
-            <dd><span class="stat-value num" data-stat="fixed">0</span></dd>
+            <dd><span class="stat-value" data-stat="fixed">0</span></dd>
           </div>
           <div class="stat" data-good>
             <dt>PRs opened</dt>
-            <dd><span class="stat-value num" data-stat="prsOpened">0</span></dd>
+            <dd><span class="stat-value" data-stat="prsOpened">0</span></dd>
           </div>
           <div class="stat" id="stat-needs-human" data-tone="quiet">
             <dt>Needs a human</dt>
-            <dd><span class="stat-value num" data-stat="needsHuman">0</span> <span class="stat-note" id="stat-needs-human-note">All clear</span></dd>
+            <dd><span class="stat-value" data-stat="needsHuman">0</span> <span class="stat-note" id="stat-needs-human-note">All clear</span></dd>
           </div>
         </dl>
       </section>
@@ -88,7 +88,7 @@
             <div class="timeline-bar" aria-hidden="true"><span id="timeline-fill" class="timeline-fill"></span></div>
             <ol id="timeline-markers" class="timeline-markers" aria-label="Timeline events, oldest first"></ol>
           </div>
-          <p class="timeline-axis num">
+          <p class="timeline-axis">
             <span id="timeline-start">–</span>
             <span id="timeline-end">–</span>
           </p>
@@ -97,12 +97,12 @@
       </section>
 
       <section class="container section" aria-labelledby="targets-heading">
-        <h2 id="targets-heading" class="section-label">Targets</h2>
+        <div class="section-head"><h2 id="targets-heading" class="section-label">Targets</h2></div>
         <div id="targets" class="targets"><p class="empty panel">No targets in the ledger yet.</p></div>
       </section>
 
       <section class="container section" aria-labelledby="board-heading">
-        <h2 id="board-heading" class="section-label">Problem board</h2>
+        <div class="section-head"><h2 id="board-heading" class="section-label">Problem board</h2></div>
         <div id="board" class="board"></div>
       </section>
 
@@ -127,7 +127,7 @@
       </section>
 
       <section class="container section" aria-labelledby="gallery-heading">
-        <h2 id="gallery-heading" class="section-label">Screenshots</h2>
+        <div class="section-head"><h2 id="gallery-heading" class="section-label">Screenshots</h2></div>
         <div id="gallery"><p class="empty panel">No screenshots yet.</p></div>
       </section>
     </main>

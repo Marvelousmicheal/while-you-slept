@@ -1,4 +1,4 @@
-/* Night Shift: a calm, read-only status page. 8px spacing scale; type scale 12/13/14/16/20/28. */
+/* Night Shift: a calm, read-only status page. Spacing scale 4/8/12/16/24/32/40/48; type scale 12/13/14/16/20/28. */
 
 :root {
   --bg: #0a0e16;
@@ -21,7 +21,9 @@
   --handoff: #9db4d9;
   --link: #9fc3f5;
 
+  --s-half: 4px;
   --s1: 8px;
+  --s1-half: 12px;
   --s2: 16px;
   --s3: 24px;
   --s4: 32px;
@@ -58,6 +60,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font: var(--fs-14) / 1.5 var(--font);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -91,11 +94,6 @@ code,
 .mono {
   font-family: var(--mono);
   font-size: var(--fs-12);
-}
-
-.num,
-time {
-  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
@@ -158,7 +156,8 @@ main:focus {
   align-items: center;
   justify-content: space-between;
   gap: var(--s1) var(--s2);
-  margin-bottom: var(--s2);
+  min-height: 32px;
+  margin-bottom: var(--s1-half);
 }
 
 .section-label,
@@ -170,12 +169,12 @@ main:focus {
   color: var(--muted);
 }
 
-.section > .section-label {
-  margin-bottom: var(--s2);
-}
-
-.section-head .section-label {
-  margin: 0;
+.target h3,
+.column-head,
+.gallery-group h3,
+.viewer-bar h2 {
+  font-size: var(--fs-14);
+  font-weight: 600;
 }
 
 .panel {
@@ -239,7 +238,7 @@ p.empty.panel {
 .brand-title {
   display: flex;
   align-items: baseline;
-  gap: var(--s1) 12px;
+  gap: var(--s1) var(--s1-half);
   flex-wrap: wrap;
 }
 
@@ -277,7 +276,7 @@ h1 {
 .masthead-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s1-half);
 }
 
 .pill {
@@ -285,7 +284,7 @@ h1 {
   align-items: center;
   gap: var(--s1);
   min-height: 32px;
-  padding: 0 14px 0 12px;
+  padding: 0 var(--s1-half);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--surface);
@@ -363,13 +362,13 @@ h1 {
   display: flex;
   gap: var(--s1);
   overflow-x: auto;
-  padding-bottom: 12px;
+  padding-bottom: var(--s1-half);
   scrollbar-width: none;
 }
 
 .section-nav a {
   display: block;
-  padding: 4px 10px;
+  padding: var(--s-half) var(--s1);
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: var(--fs-13);
@@ -388,14 +387,14 @@ h1 {
 .stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
+  gap: var(--s2);
 }
 
 .stat {
   display: flex;
   flex-direction: column;
   gap: var(--s1);
-  padding: var(--s2) var(--s2) 20px;
+  padding: var(--s2);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -546,13 +545,13 @@ h1 {
 
 .timeline-markers li {
   position: absolute;
-  top: 7px;
+  top: 0;
   left: calc(var(--share, 0) * 100%);
   translate: -50% 0;
   display: grid;
   place-items: center;
-  width: 10px;
-  height: 10px;
+  width: 24px;
+  height: 24px;
   cursor: default;
 }
 
@@ -573,7 +572,7 @@ h1 {
 
 .marker-tip {
   position: absolute;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + var(--s-half));
   left: 50%;
   /* Shifted by its own place on the axis, so it never sticks out of the timeline. */
   translate: calc(var(--share, 0) * -100%) 0;
@@ -625,16 +624,42 @@ h1 {
 
 .targets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: var(--s2);
 }
 
 .target {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 20px var(--s3) var(--s3);
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s3);
   transition: border-color 150ms;
+}
+
+/* The third of three cards fills the row it would otherwise share with an empty space. */
+@media (min-width: 664px) and (max-width: 979px) {
+  .target:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* One target takes the full width, so its parts go two by two. */
+@media (min-width: 800px) {
+  .target:only-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: var(--s3) var(--s5);
+  }
+
+  .target:only-child .target-head {
+    grid-column: 1 / -1;
+  }
+
+  .target:only-child .checks {
+    border-top: 0;
+  }
 }
 
 .target:hover {
@@ -647,11 +672,6 @@ h1 {
   align-items: baseline;
   gap: var(--s1) var(--s2);
   flex-wrap: wrap;
-}
-
-.target h3 {
-  font-size: var(--fs-16);
-  font-weight: 600;
 }
 
 .target-url {
@@ -848,8 +868,8 @@ progress::-moz-progress-bar {
   display: grid;
   grid-template-columns: 16px 96px 1fr;
   align-items: start;
-  gap: 10px;
-  padding-top: 10px;
+  gap: var(--s1);
+  padding-top: var(--s1);
   font-size: var(--fs-13);
 }
 
@@ -882,7 +902,7 @@ progress::-moz-progress-bar {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   align-items: start;
-  gap: 12px;
+  gap: var(--s2);
 }
 
 .column {
@@ -915,10 +935,8 @@ progress::-moz-progress-bar {
   align-items: center;
   justify-content: space-between;
   gap: var(--s1);
-  padding: 12px 14px;
+  padding: var(--s1-half);
   border-bottom: 1px solid var(--line);
-  font-size: var(--fs-13);
-  font-weight: 600;
 }
 
 .column-title {
@@ -963,7 +981,7 @@ progress::-moz-progress-bar {
   display: flex;
   flex-direction: column;
   gap: var(--s1);
-  padding: 12px;
+  padding: var(--s1-half);
 }
 
 .column-list:empty,
@@ -972,19 +990,19 @@ progress::-moz-progress-bar {
 }
 
 .column-empty {
-  padding: 12px;
+  padding: var(--s1-half);
 }
 
 .column-more {
   justify-content: center;
-  margin: 0 12px 12px;
+  margin: 0 var(--s1-half) var(--s1-half);
 }
 
 .issue {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px;
+  gap: var(--s1);
+  padding: var(--s1-half);
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -1234,15 +1252,13 @@ select {
 }
 
 .gallery-group h3 {
-  margin-bottom: 12px;
-  font-size: var(--fs-14);
-  font-weight: 600;
+  margin-bottom: var(--s1-half);
 }
 
 .thumbs {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-  gap: 12px;
+  gap: var(--s2);
 }
 
 .thumb {
@@ -1278,7 +1294,7 @@ select {
 }
 
 .thumb-caption {
-  padding: var(--s1) 12px;
+  padding: var(--s1) var(--s1-half);
   font-family: var(--mono);
   font-size: var(--fs-12);
   overflow: hidden;
@@ -1307,14 +1323,12 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
-  padding: 12px var(--s2);
+  padding: var(--s1-half) var(--s2);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
 .viewer-bar h2 {
-  font-size: var(--fs-14);
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -1431,12 +1445,11 @@ dialog::backdrop {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--fs-13);
-  font-variant-numeric: tabular-nums;
 }
 
 .report th,
 .report td {
-  padding: 10px 12px;
+  padding: var(--s1) var(--s1-half);
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
@@ -1500,7 +1513,7 @@ dialog::backdrop {
   .log li {
     grid-template-columns: auto 1fr;
     gap: 2px var(--s1);
-    padding: var(--s1) 12px;
+    padding: var(--s1) var(--s1-half);
   }
 
   .log-event,

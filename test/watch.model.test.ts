@@ -43,6 +43,11 @@ describe("header clock", () => {
     expect(clockText(run("finished", { finishedAt: END, lastEventAt: END }), MUCH_LATER)).toBe(`Finished at ${timeOfDay(END)} · took 2m 17s`);
   });
 
+  it("rounds to the nearest second, as the morning report does", () => {
+    const finishedAt = "2026-12-21T11:45:32.969Z";
+    expect(clockText(run("finished", { finishedAt }), MUCH_LATER)).toMatch(/took 1m 33s$/);
+  });
+
   it("does not count while waiting, or before the ledger exists", () => {
     expect(clockText(run("waiting", { lastEventAt: END }), MUCH_LATER)).toBe(`Started ${timeOfDay(START)} · Paused`);
     expect(clockText({ ...run("idle"), startedAt: null }, MUCH_LATER)).toBe("Waiting for the ledger");
