@@ -36,6 +36,10 @@ export function moreCards(total) {
   return Math.max(0, total - CARDS_SHOWN);
 }
 
+export function isEntryShown({ agent, bookkeeping }, filter) {
+  return (filter.showAll || !bookkeeping) && (filter.agent === "" || filter.agent === agent);
+}
+
 export function formatDuration(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(total / 3600);

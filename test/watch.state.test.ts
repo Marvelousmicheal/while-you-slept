@@ -54,10 +54,21 @@ describe("log lines", () => {
       event: "page.audited",
       message: "1/3 /",
       highlight: null,
+      bookkeeping: false,
     });
     expect(parseLogLine(logLine("run.resumed"))?.highlight).toBe("resume");
     expect(parseLogLine(logLine("omega.resume"))?.highlight).toBe("resume");
     expect(parseLogLine(logLine("omega.handoff"))?.highlight).toBe("handoff");
+  });
+
+  it("tells Omega's bookkeeping lines from the story of the night", () => {
+    const bookkeeping = (event: string, message?: string) => parseLogLine(logLine(event, { message }))?.bookkeeping;
+    for (const event of ["omega.checkpoint", "omega.step.started", "omega.handoff"]) expect(bookkeeping(event), event).toBe(true);
+    expect(bookkeeping("omega.handoff", "output finished")).toBe(true);
+    expect(bookkeeping("omega.handoff", "scout finished")).toBe(false);
+    for (const event of ["run.started", "audit.done", "tirion.start", "gate.checked", "run.waiting", "run.resumed", "omega.resume", "omega.step.failed"]) {
+      expect(bookkeeping(event, "text"), event).toBe(false);
+    }
   });
 
   it("skips torn, foreign and blank lines and shortens long messages", () => {

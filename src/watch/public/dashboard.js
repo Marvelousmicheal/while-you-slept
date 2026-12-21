@@ -6,6 +6,7 @@ import {
   cardStateLabel,
   clockText,
   groupMarkers,
+  isEntryShown,
   moreCards,
   STATE_LABELS,
   timelineAxis,
@@ -35,6 +36,7 @@ const app = {
   timelineKey: "",
   galleryKey: "",
   agents: new Set(),
+  entries: new WeakMap(),
   pending: { lines: 0, latest: "", moves: [] },
   lastAnnouncedAt: 0,
 };
@@ -417,8 +419,8 @@ function renderBoard(problems) {
 
 // Activity log ---------------------------------------------------------------------------------------
 
-function agentFilter() {
-  return byId("agent-filter").value;
+function logFilter() {
+  return { agent: byId("agent-filter").value, showAll: byId("show-all").checked };
 }
 
 function noteAgent(agent) {
@@ -431,23 +433,14 @@ function logRow(entry, fresh) {
   const who = entry.target ? `${entry.agent} · ${entry.target}` : entry.agent;
   const label = ROW_LABELS[entry.highlight];
   const tag = label ? [el("span", { className: `row-label row-label-${entry.highlight}`, text: label }), " "] : [];
-  const filter = agentFilter();
-  return el(
-    "li",
-    {
-      className: fresh ? "is-new" : null,
-      "data-agent": entry.agent,
-      "data-highlight": entry.highlight,
-      "data-level": entry.level,
-      hidden: filter !== "" && filter !== entry.agent,
-    },
-    [
-      el("time", { className: "log-time", datetime: entry.ts, text: new Date(entry.ts).toLocaleTimeString() }),
-      el("span", { className: "agent-tag", title: who }, [hidden("Agent: "), who]),
-      el("span", { className: "log-event" }, [...tag, entry.event]),
-      el("span", { className: "log-message", text: entry.message }),
-    ],
-  );
+  const row = el("li", { className: fresh ? "is-new" : null, "data-highlight": entry.highlight, "data-level": entry.level }, [
+    el("time", { className: "log-time", datetime: entry.ts, text: new Date(entry.ts).toLocaleTimeString() }),
+    el("span", { className: "agent-tag" }, [hidden("Agent: "), who]),
+    el("span", { className: "log-event" }, [...tag, entry.event]),
+    el("span", { className: "log-message", text: entry.message }),
+  ]);
+  app.entries.set(row, entry);
+  return row;
 }
 
 function addLog(payload) {
@@ -458,17 +451,23 @@ function addLog(payload) {
     list.prepend(logRow(entry, !payload.reset));
   }
   while (list.children.length > MAX_LOG_ROWS) list.lastElementChild.remove();
-  const latest = payload.entries.at(-1);
+  applyFilter();
+  const shown = payload.entries.filter((entry) => isEntryShown(entry, logFilter()));
+  const latest = shown.at(-1);
   if (!payload.reset && latest) {
-    app.pending.lines += payload.entries.length;
+    app.pending.lines += shown.length;
     app.pending.latest = `${latest.agent} ${latest.event} ${latest.message}`.trim();
   }
   tick();
 }
 
 function applyFilter() {
-  const filter = agentFilter();
-  for (const row of byId("log").children) row.hidden = filter !== "" && row.dataset.agent !== filter;
+  const filter = logFilter();
+  const rows = [...byId("log").children];
+  for (const row of rows) row.hidden = !isEntryShown(app.entries.get(row), filter);
+  const empty = byId("log-empty");
+  empty.hidden = rows.some((row) => !row.hidden);
+  empty.textContent = rows.length > 0 ? "No events match this filter." : "No activity yet.";
 }
 
 // Screenshots ----------------------------------------------------------------------------------------
@@ -573,7 +572,7 @@ function setUp() {
   viewer.addEventListener("click", (event) => {
     if (event.target === viewer) viewer.close();
   });
-  byId("agent-filter").addEventListener("change", applyFilter);
+  for (const id of ["agent-filter", "show-all"]) byId(id).addEventListener("change", applyFilter);
   ensureColumns();
   keepKeyboardScrollable(byId("log-panel"));
   new ResizeObserver(() => placeMarkers(app.view)).observe(byId("timeline-markers"));

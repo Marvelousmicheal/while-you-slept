@@ -6,6 +6,7 @@ import {
   cardStateLabel,
   clockText,
   groupMarkers,
+  isEntryShown,
   MARKER_GAP_PX,
   moreCards,
   timelineAxis,
@@ -59,6 +60,23 @@ describe("timeline axis", () => {
   it("stretches to a marker that comes after the end time", () => {
     const view = { ...run("finished", { finishedAt: END }), timeline: [markerAt(200)] };
     expect(timelineAxis(view, MUCH_LATER).end).toBe(Date.parse(START) + 200_000);
+  });
+});
+
+describe("event filter", () => {
+  const story = { agent: "omega", bookkeeping: false };
+  const bookkeeping = { agent: "omega", bookkeeping: true };
+
+  it("hides bookkeeping until all events are asked for", () => {
+    expect(isEntryShown(story, { agent: "", showAll: false })).toBe(true);
+    expect(isEntryShown(bookkeeping, { agent: "", showAll: false })).toBe(false);
+    expect(isEntryShown(bookkeeping, { agent: "", showAll: true })).toBe(true);
+  });
+
+  it("works together with the agent filter", () => {
+    expect(isEntryShown(story, { agent: "omega", showAll: false })).toBe(true);
+    expect(isEntryShown(bookkeeping, { agent: "omega", showAll: false })).toBe(false);
+    expect(isEntryShown(bookkeeping, { agent: "fixer", showAll: true })).toBe(false);
   });
 });
 

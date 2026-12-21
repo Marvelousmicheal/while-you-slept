@@ -1,5 +1,5 @@
 import type { IssueState } from "../../ledger/schema.js";
-import type { TimelineMarker } from "../logEntries.js";
+import type { LogEntry, TimelineMarker } from "../logEntries.js";
 import type { DashboardView } from "../view.js";
 
 export type RunTimes = Pick<DashboardView, "status" | "startedAt" | "finishedAt" | "lastEventAt">;
@@ -23,6 +23,11 @@ export interface BoardColumn {
   states: IssueState[];
 }
 
+export interface LogFilter {
+  agent: string;
+  showAll: boolean;
+}
+
 export const MARKER_GAP_PX: number;
 export const BOARD_COLUMNS: readonly BoardColumn[];
 export const STATE_LABELS: Readonly<Record<IssueState, string>>;
@@ -30,6 +35,7 @@ export const CARDS_SHOWN: number;
 export function boardColumn(state: IssueState): BoardColumn;
 export function cardStateLabel(state: IssueState): string | null;
 export function moreCards(total: number): number;
+export function isEntryShown(entry: Pick<LogEntry, "agent" | "bookkeeping">, filter: LogFilter): boolean;
 export function formatDuration(ms: number): string;
 export function timeOfDay(time: string | number): string;
 export function runEnd(view: RunTimes, now: number): number;
