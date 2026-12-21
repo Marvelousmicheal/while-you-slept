@@ -5,11 +5,25 @@ import rawConfig from "../crew.config.js";
 import { parseConfig } from "../src/config/load.js";
 import type { TargetConfig } from "../src/config/schema.js";
 import type { IssueCandidate, PageRecord } from "../src/ledger/schema.js";
+import type { Clock } from "../src/util/time.js";
 
 export function testTarget(overrides: Partial<TargetConfig> = {}): TargetConfig {
   const [base] = parseConfig(rawConfig).targets;
   if (!base) throw new Error("crew.config.ts has no targets");
   return { ...base, name: "site", ...overrides };
+}
+
+export class FakeClock implements Clock {
+  constructor(private time: number) {}
+
+  now(): number {
+    return this.time;
+  }
+
+  sleep(ms: number): Promise<void> {
+    this.time += ms;
+    return Promise.resolve();
+  }
 }
 
 export function tempDir(prefix = "wys-"): string {

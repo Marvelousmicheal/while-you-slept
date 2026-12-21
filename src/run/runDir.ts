@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { localDate } from "../util/time.js";
 
 export interface RunPaths {
@@ -11,6 +11,10 @@ export interface RunPaths {
   report: string;
   omega: string;
   servers: string;
+  fixer: string;
+  plugTest: string;
+  lock: string;
+  children: string;
 }
 
 export function runPaths(runsDir: string, runId: string): RunPaths {
@@ -24,7 +28,20 @@ export function runPaths(runsDir: string, runId: string): RunPaths {
     report: join(dir, "morning-report.md"),
     omega: join(dir, "omega"),
     servers: join(dir, "servers"),
+    fixer: fixerDir(dir),
+    plugTest: join(dir, "plug-test.md"),
+    lock: join(dir, "crew.lock"),
+    children: join(dir, "children.json"),
   };
+}
+
+export function fixerDir(runDir: string): string {
+  return join(runDir, "fixer");
+}
+
+/** Tirion is started with `--prompt @<task file>`, so this names every Tirion run of one crew run and nothing else. */
+export function fixerTaskMarker(runDir: string): string {
+  return `@${resolve(fixerDir(runDir))}${sep}`;
 }
 
 const RUN_ID = /^\d{4}-\d{2}-\d{2}$/;

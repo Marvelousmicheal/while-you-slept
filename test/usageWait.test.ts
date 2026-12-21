@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { LedgerStore } from "../src/ledger/store.js";
 import { Logger } from "../src/log/logger.js";
 import { hoursFrom, nextClockTime } from "../src/run/deadline.js";
-import { decideWait, RESET_MARGIN_MS, resumeWait, waitForReset, WAIT_HEARTBEAT_MS, type Clock, type UsageWaitDeps } from "../src/run/usageWait.js";
+import { decideWait, RESET_MARGIN_MS, resumeWait, waitForReset, WAIT_HEARTBEAT_MS, type UsageWaitDeps } from "../src/run/usageWait.js";
+import type { Clock } from "../src/util/time.js";
 import { tempDir } from "./helpers.js";
 
 const MINUTE = 60_000;

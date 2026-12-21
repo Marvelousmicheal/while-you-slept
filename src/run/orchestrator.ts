@@ -29,17 +29,20 @@ import { targetRecord } from "../ledger/transitions.js";
 import { Logger } from "../log/logger.js";
 import { OutputFile } from "../log/outputFile.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
+import { crewChildren } from "../util/children.js";
 import { LowDiskError, assertFreeDisk } from "../util/disk.js";
 import { runCommand } from "../util/exec.js";
-import { fileRunner } from "../util/runFile.js";
+import { fileRunner, type FileRunner } from "../util/runFile.js";
+import { systemClock } from "../util/time.js";
 import { settleWithin } from "../util/timeout.js";
-import { crewChildren } from "../util/children.js";
 import { watchClock } from "./clockJump.js";
-import { keepAwake } from "./keepAwake.js";
 import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
+import { keepAwake } from "./keepAwake.js";
+import { recoverFromCrash } from "./recover.js";
 import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
 import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
-import { resumeWait, systemClock, waitForReset, type UsageWaitDeps } from "./usageWait.js";
+import { acquireRunLock } from "./runLock.js";
+import { resumeWait, waitForReset, type UsageWaitDeps } from "./usageWait.js";
 
 const now = (): string => new Date().toISOString();
 
@@ -51,9 +54,15 @@ export interface RunOptions {
   endsAt?: Date;
 }
 
+export interface CrewResult {
+  exitCode: number;
+  runId: string;
+}
+
 interface RunContext {
   config: CrewConfig;
   paths: RunPaths;
+  run: FileRunner;
   ledger: LedgerStore;
   log: Logger;
   order: string[];
@@ -124,7 +133,7 @@ function fixerDeps(ctx: RunContext, target: TargetConfig): FixerDeps {
     ledger: ctx.ledger,
     log: ctx.log.child({ agent: "fixer", target: target.name }),
     runDir: ctx.paths.dir,
-    run: fileRunner(ctx.config.timeouts),
+    run: ctx.run,
     tirion: runTirionSubagent,
   };
 }
@@ -156,17 +165,20 @@ function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: Target
     target,
     ledger: ctx.ledger,
     log,
-    run: fileRunner(ctx.config.timeouts),
+    run: ctx.run,
     noPr: ctx.options.noPr,
     checks: realChecks({
-      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: fileRunner(ctx.config.timeouts), exec: runCommand, output: targetOutput(ctx, target),
+      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: ctx.run, exec: runCommand, output: targetOutput(ctx, target),
       checkDisk: diskCheck(ctx, target, log, turn),
       restartSite: () => resources.restartSite(),
       browser: () => resources.browser(),
     }),
     refix: (group, reason) => fixGroup(fixerDeps(ctx, target), group, reason),
     sonar: (pullRequest) =>
-      pollSonar({ token: process.env.SONAR_TOKEN, projectKey: target.sonarProjectKey, pullRequest, timeoutMs: gatekeeper.sonarTimeoutMs, pollMs: gatekeeper.sonarPollMs, requestMs: gatekeeper.sonarRequestMs }),
+      pollSonar({
+        token: process.env.SONAR_TOKEN, projectKey: target.sonarProjectKey, pullRequest,
+        timeoutMs: gatekeeper.sonarTimeoutMs, pollMs: gatekeeper.sonarPollMs, requestMs: gatekeeper.sonarRequestMs,
+      }),
   };
 }
 
@@ -176,7 +188,7 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
     target,
     ledger: ctx.ledger,
     log: ctx.log.child({ agent, target: target.name }),
-    run: fileRunner(ctx.config.timeouts),
+    run: ctx.run,
     exec: runCommand,
     output: targetOutput(ctx, target),
     checkDisk: diskCheck(ctx, target, ctx.log.child({ agent, target: target.name }), turn),
@@ -296,11 +308,14 @@ function onInterrupt(log: Logger, cleanup: () => Promise<void>): () => void {
   };
 }
 
-async function openRun(config: CrewConfig, order: string[], options: RunOptions): Promise<RunContext> {
-  const runId = chooseRunId(config.runsDir, (id) => isUnfinished(config.runsDir, id));
-  const paths = runPaths(config.runsDir, runId);
+export function nextRunId(runsDir: string): string {
+  return chooseRunId(runsDir, (id) => isUnfinished(runsDir, id));
+}
+
+async function openRun(start: Omit<RunContext, "ledger">): Promise<RunContext> {
+  const { paths, log, order } = start;
+  const { runId } = paths;
   const ledger = await LedgerStore.open(paths.ledger, runId, now());
-  const log = new Logger(paths.log, { agent: "crew" });
   if (ledger.resumed) {
     const message = resumeMessage(findResumePoint(ledger.snapshot(), order));
     await ledger.update((draft) => {
@@ -313,7 +328,7 @@ async function openRun(config: CrewConfig, order: string[], options: RunOptions)
   await ledger.update((draft) => {
     for (const name of order) targetRecord(draft, name);
   });
-  return { config, paths, ledger, log, order, options };
+  return { ...start, ledger };
 }
 
 function targetNamed(targets: readonly TargetConfig[], name: string): TargetConfig {
@@ -333,11 +348,30 @@ function usageWaitDeps(ctx: RunContext): UsageWaitDeps {
   };
 }
 
-export async function runCrew(config: CrewConfig, options: RunOptions): Promise<number> {
+/** The lock comes first: opening the ledger clears temp files that a crew still at work may be writing. */
+export async function runCrew(config: CrewConfig, options: RunOptions): Promise<CrewResult> {
   const targets = selectTargets(config, options.target);
-  const ctx = await openRun(config, targets.map((t) => t.name), options);
-  keepAwake(ctx.log);
-  watchClock(ctx.log, () => crewChildren.list());
+  const paths = runPaths(config.runsDir, nextRunId(config.runsDir));
+  const log = new Logger(paths.log, { agent: "crew" });
+  const lock = acquireRunLock(paths.lock);
+  process.once("exit", lock.release);
+  const stopClock = watchClock(log, () => crewChildren.list());
+  try {
+    const run = fileRunner(config.timeouts);
+    await recoverFromCrash({ paths, targets, crashed: lock.takenOverFrom, run, log });
+    crewChildren.recordIn(paths.children);
+    const ctx = await openRun({ config, paths, run, log, order: targets.map((t) => t.name), options });
+    keepAwake(log);
+    return { exitCode: await runAllRounds(ctx, targets), runId: paths.runId };
+  } finally {
+    stopClock();
+    lock.release();
+    process.off("exit", lock.release);
+  }
+}
+
+async function runAllRounds(ctx: RunContext, targets: readonly TargetConfig[]): Promise<number> {
+  const { config, options } = ctx;
   const waiting = usageWaitDeps(ctx);
   const { endsAt } = waiting;
   await resumeWait(waiting);

@@ -56,13 +56,14 @@ program
   .addOption(new Option("--until <HH:MM>", "start no new turn after this local time").argParser(endTimeParser(nextClockTime)).conflicts("hours"))
   .addOption(new Option("--hours <n>", "start no new turn after this many hours").argParser(endTimeParser(hoursFrom)))
   .action(async (flags: RunFlags) => {
-    process.exitCode = await runCrew(loadConfig(), {
+    const { exitCode } = await runCrew(loadConfig(), {
       target: flags.target,
       maxFixes: flags.maxFixes,
       noPr: !flags.pr,
       waitForReset: flags.waitForReset,
       endsAt: flags.until ?? flags.hours,
     });
+    process.exitCode = exitCode;
   });
 
 program

@@ -16,4 +16,6 @@ runs/**/screenshots/
 runs/**/fixer/
 runs/**/servers/
 runs/**/omega/
+runs/**/crew.lock*
+runs/**/children.json
 runs/**/.*.tmp-*

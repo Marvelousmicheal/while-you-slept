@@ -5,6 +5,7 @@ import type { CrewConfig, TargetConfig } from "../../config/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
 import { moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
+import { fixerDir } from "../../run/runDir.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { restoreGenerated } from "../../vcs/generated.js";
 import { BASE_BRANCH, checkout, commitAll, commitsAhead, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
@@ -76,7 +77,7 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
   const repo = repoOf(deps);
   await ensureBranch(repo, group.branch);
   const before = { head: await headSha(repo), status: await status(repo) };
-  const logDir = join(deps.runDir, "fixer");
+  const logDir = fixerDir(deps.runDir);
   mkdirSync(logDir, { recursive: true });
   const logFile = join(logDir, `${target.name}-${group.slug}.log`);
   const number = groupAttempts(group);

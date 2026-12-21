@@ -1,20 +1,13 @@
 import type { UsageLimit } from "../ledger/schema.js";
 import type { LedgerStore } from "../ledger/store.js";
 import type { Logger } from "../log/logger.js";
-import { localClock, sleep } from "../util/time.js";
+import { localClock, type Clock } from "../util/time.js";
 
 /** Slack after the reset, so the provider has surely renewed the allowance. */
 export const RESET_MARGIN_MS = 2 * 60_000;
 export const WAIT_HEARTBEAT_MS = 10 * 60_000;
 /** Short, so a laptop that slept through the reset carries on soon after it wakes. */
 const SLEEP_STEP_MS = 15_000;
-
-export interface Clock {
-  now(): number;
-  sleep(ms: number): Promise<void>;
-}
-
-export const systemClock: Clock = { now: () => Date.now(), sleep };
 
 export interface UsageWaitDeps {
   enabled: boolean;
