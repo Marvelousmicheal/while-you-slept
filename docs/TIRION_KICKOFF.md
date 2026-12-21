@@ -60,6 +60,6 @@ Agents hand work to each other through the ledger and Omega handoffs, with clear
 2. **Fixer + Gatekeeper on confs.tech.** Branches, Tirion runs, verification, PRs on the fork.
 3. **Add theSVG and KanaDojo**, taking turns between targets.
 4. **Hardening.** A pull-the-plug test script that kills the crew mid-run and restarts it, timeouts everywhere, and a long dry run.
-5. **README.** What the agents do, how to run them, and the other tools used (Claude Code for planning).
+5. **README.** What the agents do, how to run them, and the other tools used.
 
 Start with phase 1. Show me the plan before writing code.

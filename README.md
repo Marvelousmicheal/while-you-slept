@@ -85,7 +85,6 @@ This starts a small read-only dashboard on 127.0.0.1. It shows headline numbers,
 - [Omega](https://github.com/future-agi/omega) by Future AGI: runs the agent team overnight
 - [SonarQube Cloud](https://sonarcloud.io): quality gate on every change
 - [axe-core](https://github.com/dequelabs/axe-core), [Lighthouse](https://github.com/GoogleChrome/lighthouse) and [Playwright](https://playwright.dev): the audits
-- Claude Code: planning help
 
 ## Status
 
