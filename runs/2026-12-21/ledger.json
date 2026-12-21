@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "runId": "2026-12-21",
+  "startedAt": "2026-12-21T11:44:43.757Z",
+  "endedAt": null,
+  "resumes": [
+    {
+      "at": "2026-12-21T11:44:48.550Z",
+      "message": "resumed at issue 1 of 1, step: auditing (confs.tech: 0 of 10 pages audited), round 1, confs.tech turn 1"
+    },
+    {
+      "at": "2026-12-21T11:44:56.244Z",
+      "message": "resumed at issue 1 of 5, step: auditing (confs.tech: 1 of 10 pages audited), round 1, confs.tech turn 1"
+    },
+    {
+      "at": "2026-12-21T11:45:03.226Z",
+      "message": "resumed at issue 1 of 5, step: auditing (confs.tech: 2 of 10 pages audited), round 1, confs.tech turn 1"
+    },
+    {
+      "at": "2026-12-21T11:45:44.957Z",
+      "message": "resumed at issue 1 of 5, step: fixing (confs.tech: audited), round 1, confs.tech turn 1"
+    },
+    {
+      "at": "2026-12-21T11:46:08.805Z",
+      "message": "resumed at issue 1 of 5, step: verifying (confs.tech: audited), round 1, confs.tech turn 1"
+    }
+  ],
+  "targets": {
+    "confs.tech": {
+      "name": "confs.tech",
+      "stage": "audited",
+      "builtAt": "2026-12-21T11:44:43.940Z",
+      "pages": [
+        {
+          "path": "/",
+          "url": "http://localhost:4101/",
+          "source": "seed",
+          "audited": true,
+          "title": "Tech conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/index.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/javascript",
+          "url": "http://localhost:4101/javascript",
+          "source": "seed",
+          "audited": true,
+          "title": "JavaScript conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/javascript.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/ux",
+          "url": "http://localhost:4101/ux",
+          "source": "sitemap",
+          "audited": true,
+          "title": "Design / UX conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/ux.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/ruby",
+          "url": "http://localhost:4101/ruby",
+          "source": "sitemap",
+          "audited": true,
+          "title": "Ruby conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/ruby.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/android",
+          "url": "http://localhost:4101/android",
+          "source": "sitemap",
+          "audited": true,
+          "title": "Android conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/android.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/ios",
+          "url": "http://localhost:4101/ios",
+          "source": "sitemap",
+          "audited": true,
+          "title": "iOS / Swift conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/ios.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/python",
+          "url": "http://localhost:4101/python",
+          "source": "sitemap",
+          "audited": true,
+          "title": "Python conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/python.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/data",
+          "url": "http://localhost:4101/data",
+          "source": "sitemap",
+          "audited": true,
+          "title": "Data / AI conferences in 2026 and 2027 | Confs.tech",
+          "screenshot": "screenshots/confs.tech/data.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/pages/about",
+          "url": "http://localhost:4101/pages/about",
+          "source": "sitemap",
+          "audited": true,
+          "title": "About Confs.tech open source project and team",
+          "screenshot": "screenshots/confs.tech/pages_about.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        },
+        {
+          "path": "/pages/sponsorships",
+          "url": "http://localhost:4101/pages/sponsorships",
+          "source": "sitemap",
+          "audited": true,
+          "title": "Become a sponsor of Confs.tech",
+          "screenshot": "screenshots/confs.tech/pages_sponsorships.png",
+          "a11yScore": 90,
+          "seoScore": 96,
+          "error": null
+        }
+      ],
+      "siteChecks": {
+        "robots": {
+          "ok": false,
+          "problems": [
+            "line 7: \"Allow: /\" after the Sitemap line looks misplaced (it still belongs to the last User-agent group)"
+          ]
+        },
+        "sitemap": {
+          "ok": true,
+          "problems": []
+        }
+      },
+      "startedAt": "2026-12-21T11:44:43.813Z",
+      "finishedAt": null
+    }
+  },
+  "issues": [
+    {
+      "id": "e14aef8cfbeb",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-robots-txt",
+      "impact": "moderate",
+      "selector": "robots.txt",
+      "snippet": "",
+      "message": "line 7: \"Allow: /\" after the Sitemap line looks misplaced (it still belongs to the last User-agent group)",
+      "helpUrl": null,
+      "pages": [
+        "/robots.txt"
+      ],
+      "sourceFile": {
+        "path": "public/robots.txt",
+        "confidence": "high",
+        "matchedOn": [
+          "robots.txt"
+        ]
+      },
+      "seoSource": "raw",
+      "state": "verifying",
+      "branch": "night-shift/confs.tech/robots-dac799",
+      "prUrl": null,
+      "commit": null,
+      "sonar": null,
+      "attempts": 1,
+      "existingFix": false,
+      "reason": "checks passed; PR not opened (--no-pr)",
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-21T11:44:43.963Z"
+        },
+        {
+          "state": "assigned",
+          "at": "2026-12-21T11:45:36.763Z"
+        },
+        {
+          "state": "fixing",
+          "at": "2026-12-21T11:45:36.763Z"
+        },
+        {
+          "state": "assigned",
+          "at": "2026-12-21T11:45:46.074Z",
+          "interrupted": true
+        },
+        {
+          "state": "fixing",
+          "at": "2026-12-21T11:45:46.129Z"
+        },
+        {
+          "state": "verifying",
+          "at": "2026-12-21T11:46:02.575Z"
+        }
+      ]
+    },
+    {
+      "id": "47c7da0bfa4d",
+      "target": "confs.tech",
+      "kind": "a11y",
+      "rule": "aria-dialog-name",
+      "impact": "serious",
+      "selector": ".CookieConsent_cookieConsent__vPl9e",
+      "snippet": "<div class=\"CookieConsent_cookieConsent__vPl9e\" role=\"dialog\" aria-live=\"polite\" aria-labelledby=\"cookieConsentHeading\" aria-describedby=\"cookieConsentDescription\">",
+      "message": "ARIA dialog and alertdialog nodes should have an accessible name",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-dialog-name?application=playwright",
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "src/components/CookieConsent/CookieConsent.tsx",
+        "confidence": "high",
+        "matchedOn": [
+          "CookieConsent",
+          "cookieConsent"
+        ]
+      },
+      "seoSource": null,
+      "state": "pr_opened",
+      "branch": "night-shift/confs.tech/cookieconsent-5c2099",
+      "prUrl": "https://github.com/Marvelousmicheal/confs.tech/pull/1",
+      "commit": null,
+      "sonar": null,
+      "attempts": 0,
+      "existingFix": false,
+      "reason": "already proposed in https://github.com/Marvelousmicheal/confs.tech/pull/1, waiting for review",
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-21T11:44:53.580Z"
+        },
+        {
+          "state": "pr_opened",
+          "at": "2026-12-21T11:45:32.573Z"
+        }
+      ]
+    },
+    {
+      "id": "ed8013bdaf2b",
+      "target": "confs.tech",
+      "kind": "a11y",
+      "rule": "color-contrast",
+      "impact": "serious",
+      "selector": "a[href$=\"ConfsTech\"]",
+      "snippet": "<a href=\"https://twitter.com/ConfsTech\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"display: inline-block; padding: 6px 12px; background-color: rgb(29, 161, 242); color: white; text-decoration: none; border-radius: 4px; font-size: 14px;\">Follow @ConfsTech</a>",
+      "message": "Elements must meet minimum color contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "src/components/TwitterFollowButton/TwitterFollowButton.tsx",
+        "confidence": "low",
+        "matchedOn": [
+          "Follow @ConfsTech"
+        ]
+      },
+      "seoSource": null,
+      "state": "pr_opened",
+      "branch": "night-shift/confs.tech/twitterfollowbutton-81e03c",
+      "prUrl": "https://github.com/Marvelousmicheal/confs.tech/pull/2",
+      "commit": null,
+      "sonar": null,
+      "attempts": 0,
+      "existingFix": false,
+      "reason": "already proposed in https://github.com/Marvelousmicheal/confs.tech/pull/2, waiting for review",
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-21T11:44:53.580Z"
+        },
+        {
+          "state": "pr_opened",
+          "at": "2026-12-21T11:45:33.473Z"
+        }
+      ]
+    },
+    {
+      "id": "a1cf95d5fbd7",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-canonical-missing",
+      "impact": "moderate",
+      "selector": "head",
+      "snippet": "",
+      "message": "No <link rel=\"canonical\">.",
+      "helpUrl": null,
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "public/index.html",
+        "confidence": "low",
+        "matchedOn": [
+          "document head"
+        ]
+      },
+      "seoSource": "rendered",
+      "state": "pr_opened",
+      "branch": "night-shift/confs.tech/index-f43ecd",
+      "prUrl": "https://github.com/Marvelousmicheal/confs.tech/pull/3",
+      "commit": null,
+      "sonar": null,
+      "attempts": 0,
+      "existingFix": false,
+      "reason": "already proposed in https://github.com/Marvelousmicheal/confs.tech/pull/3, waiting for review",
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-21T11:44:53.580Z"
+        },
+        {
+          "state": "pr_opened",
+          "at": "2026-12-21T11:45:34.449Z"
+        }
+      ]
+    },
+    {
+      "id": "e07c1dc4a852",
+      "target": "confs.tech",
+      "kind": "seo",
+      "rule": "seo-og-image-relative",
+      "impact": "moderate",
+      "selector": "meta[property=\"og:image\"]",
+      "snippet": "<meta content=\"/logo.png\" property=\"og:image\">",
+      "message": "og:image must be an absolute URL; it is \"/logo.png\".",
+      "helpUrl": null,
+      "pages": [
+        "/",
+        "/javascript",
+        "/ux",
+        "/ruby",
+        "/android",
+        "/ios",
+        "/python",
+        "/data",
+        "/pages/about",
+        "/pages/sponsorships"
+      ],
+      "sourceFile": {
+        "path": "public/index.html",
+        "confidence": "low",
+        "matchedOn": [
+          "document head"
+        ]
+      },
+      "seoSource": "raw",
+      "state": "pr_opened",
+      "branch": "night-shift/confs.tech/index-f43ecd",
+      "prUrl": "https://github.com/Marvelousmicheal/confs.tech/pull/3",
+      "commit": null,
+      "sonar": null,
+      "attempts": 0,
+      "existingFix": false,
+      "reason": "already proposed in https://github.com/Marvelousmicheal/confs.tech/pull/3, waiting for review",
+      "history": [
+        {
+          "state": "found",
+          "at": "2026-12-21T11:44:53.580Z"
+        },
+        {
+          "state": "pr_opened",
+          "at": "2026-12-21T11:45:34.449Z"
+        }
+      ]
+    }
+  ],
+  "schedule": {
+    "round": 1,
+    "current": null,
+    "finished": [
+      "confs.tech"
+    ],
+    "turns": {
+      "confs.tech": 1
+    }
+  },
+  "usageLimit": null
+}
