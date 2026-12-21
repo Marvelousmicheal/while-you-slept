@@ -7,6 +7,7 @@ import { branchName, groupIssues, shortSlug } from "../src/agents/fixer/group.js
 import { fixGroup, runFixer, type FixerDeps } from "../src/agents/fixer/index.js";
 import { buildTask } from "../src/agents/fixer/task.js";
 import type { SubagentOutcome, TirionRunner } from "../src/agents/fixer/tirion.js";
+import { parseResetTime } from "../src/agents/fixer/usageReset.js";
 import { parseConfig } from "../src/config/load.js";
 import { resolveFixScope } from "../src/config/fixScope.js";
 import type { Issue } from "../src/ledger/schema.js";
@@ -95,8 +96,34 @@ describe("the Fixer command", () => {
   });
 });
 
+const QUOTA_EXHAUSTED = [
+  "tirion: failed after 5s, no tool calls, claude-sonnet-5-5",
+  "error: quota exhausted; resets in 3h 58m (2026-12-20 14:00)",
+  "  next: your allowance with the provider is used up until it resets in 3h 58m: continue it in the session",
+].join("\n");
+
+describe("usage-limit reset time", () => {
+  const now = new Date(2026, 11, 20, 10, 1, 34);
+  const inMinutes = (minutes: number) => new Date(now.getTime() + minutes * 60_000).toISOString();
+
+  it("prefers the absolute local time in parentheses", () => {
+    expect(parseResetTime(QUOTA_EXHAUSTED, now)).toBe(new Date(2026, 11, 20, 14, 0).toISOString());
+  });
+
+  it.each([
+    ["quota exhausted; resets in 3h 58m", 238],
+    ["quota exhausted; resets in 45m", 45],
+    ["quota exhausted; resets in 2h", 120],
+    ["quota exhausted; resets in 1h 5m (2026-13-40 14:00)", 65],
+  ])("reads the relative time in %s", (text, minutes) => expect(parseResetTime(text, now)).toBe(inMinutes(minutes)));
+
+  it.each(["Claude usage limit reached", "quota exhausted; resets in 30s", "built (2026-12-20 14:00)", ""])("finds none in %j", (text) =>
+    expect(parseResetTime(text, now)).toBeNull(),
+  );
+});
+
 describe("usage-limit detection", () => {
-  it.each(["Claude usage limit reached. Your limit will reset at 5am", "Error: 429 Too Many Requests", "rate_limit_error: rate-limited", "You are out of extra usage"])(
+  it.each(["Claude usage limit reached. Your limit will reset at 5am", "Error: 429 Too Many Requests", "rate_limit_error: rate-limited", "You are out of extra usage", QUOTA_EXHAUSTED])(
     "spots %s",
     (text) => expect(isUsageLimit(text)).toBe(true),
   );
@@ -274,6 +301,18 @@ describe("fixGroup", () => {
     expect(stored).toMatchObject({ state: "assigned", attempts: 0 });
     expect(stored?.reason).toMatch(/usage limit/);
     expect(h.tirionCalls).toHaveLength(1);
+  });
+
+  it("records Tirion's quota message and reset time in the ledger and the log", async () => {
+    h = await harness(() => ({ status: "failed", exitCode: 1, output: QUOTA_EXHAUSTED, durationMs: 1 }));
+    const resetsAt = new Date(2026, 11, 20, 14, 0).toISOString();
+    expect(await fixGroup(h.deps, firstGroup(h))).toMatchObject({ kind: "usage_limit", resetsAt });
+    expect(h.tirionCalls).toHaveLength(1);
+    const { issues, usageLimit } = h.deps.ledger.snapshot();
+    expect(issues[0]).toMatchObject({ state: "assigned", attempts: 0 });
+    expect(usageLimit).toMatchObject({ resetsAt, waitingUntil: null });
+    const logged = readFileSync(join(h.deps.runDir, "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { event: string });
+    expect(logged).toContainEqual(expect.objectContaining({ event: "fixer.usage_limit", resetsAt }));
   });
 
   it("puts the group back to assigned when the sandbox refuses to launch Tirion, without using an attempt", async () => {

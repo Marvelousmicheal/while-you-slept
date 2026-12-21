@@ -102,6 +102,14 @@ export function emptySchedule(): Schedule {
   return { round: 0, current: null, finished: [], turns: {} };
 }
 
+export const usageLimitSchema = z.object({
+  hitAt: z.string(),
+  /** Null when Tirion's output named no reset time. */
+  resetsAt: z.string().nullable(),
+  /** Set only while the crew sleeps until the reset, so a restart goes back to waiting. */
+  waitingUntil: z.string().nullable(),
+});
+
 export const ledgerSchema = z.object({
   version: z.literal(1),
   runId: z.string(),
@@ -112,6 +120,8 @@ export const ledgerSchema = z.object({
   issues: z.array(issueSchema),
   // A function default, so each ledger gets its own object; older ledgers have no schedule.
   schedule: scheduleSchema.default(emptySchedule),
+  /** The latest usage limit the Fixer hit. */
+  usageLimit: usageLimitSchema.nullable().default(null),
 });
 
 export type IssueState = z.infer<typeof issueStateSchema>;

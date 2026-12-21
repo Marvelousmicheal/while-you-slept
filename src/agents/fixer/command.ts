@@ -49,7 +49,7 @@ const USAGE_LIMIT = [
   /usage limit/i,
   /limit (has been |was )?reached/i,
   /rate[ -]limit(ed)?/i,
-  /quota (exceeded|reached)/i,
+  /quota (exceeded|reached|exhausted)/i,
   /too many requests/i,
   /out of (extra )?usage/i,
   /\b429\b/,

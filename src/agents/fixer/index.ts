@@ -13,6 +13,7 @@ import { checkExistingPr } from "./existingPr.js";
 import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
 import { buildTask } from "./task.js";
 import type { SubagentOutcome, TirionRunner } from "./tirion.js";
+import { parseResetTime } from "./usageReset.js";
 
 export interface FixerHandoff {
   role: "fixer";
@@ -39,7 +40,7 @@ export interface FixerDeps {
 }
 
 /** `usage_limit` and `launch_failed` mean no fix was tried: the group goes back to `assigned` without using an attempt. */
-export type DeferredOutcome = { kind: "usage_limit"; reason: string } | { kind: "launch_failed"; reason: string };
+export type DeferredOutcome = { kind: "usage_limit"; reason: string; resetsAt: string | null } | { kind: "launch_failed"; reason: string };
 export type FixOutcome = { kind: "ready" } | { kind: "failed"; reason: string } | DeferredOutcome;
 
 const now = (): string => new Date().toISOString();
@@ -101,7 +102,7 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
   const changed = after.head !== before.head || after.status !== before.status;
   if (isLaunchRefusal(outcome) && !changed) return { kind: "launch_failed", reason: `Tirion did not start: ${trimOutput(outcome.output, 300)}` };
   if (isUsageLimit(outcome.output) && (outcome.status !== "succeeded" || !changed)) {
-    return { kind: "usage_limit", reason: `usage limit: ${trimOutput(outcome.output, 300)}` };
+    return { kind: "usage_limit", reason: `usage limit: ${trimOutput(outcome.output, 300)}`, resetsAt: parseResetTime(outcome.output, new Date()) };
   }
   if (outcome.status !== "succeeded") return { kind: "failed", reason: failureReason(outcome, config.fixer.timeoutMs) };
   if (!changed) return { kind: "failed", reason: "Tirion finished but changed nothing in the target repo" };
@@ -116,9 +117,12 @@ async function park(deps: FixerDeps, group: IssueGroup, label: string): Promise<
 }
 
 async function putBack(deps: FixerDeps, group: IssueGroup, outcome: DeferredOutcome): Promise<void> {
-  await deps.ledger.update((draft) => moveIssues(draft, ids(group), "assigned", now(), { reason: outcome.reason }));
+  await deps.ledger.update((draft) => {
+    moveIssues(draft, ids(group), "assigned", now(), { reason: outcome.reason });
+    if (outcome.kind === "usage_limit") draft.usageLimit = { hitAt: now(), resetsAt: outcome.resetsAt, waitingUntil: null };
+  });
   const data = { message: `${group.branch}: ${outcome.reason}`, branch: group.branch };
-  if (outcome.kind === "usage_limit") deps.log.warn("fixer.usage_limit", data);
+  if (outcome.kind === "usage_limit") deps.log.warn("fixer.usage_limit", { ...data, resetsAt: outcome.resetsAt });
   else deps.log.error("fixer.launch_failed", data);
   await park(deps, group, outcome.kind === "usage_limit" ? "usage-limited attempt" : "unlaunched attempt");
 }
