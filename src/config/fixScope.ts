@@ -1,3 +1,4 @@
+import { trimEndOf } from "../util/text.js";
 import type { CrewConfig, TargetConfig } from "./schema.js";
 
 export interface FixScope {
@@ -40,7 +41,7 @@ function commandFiles(target: TargetConfig): string[] {
 }
 
 export function defaultAllowedPaths(target: TargetConfig): string[] {
-  return [...new Set([...target.sourceDirs.map((dir) => `${dir.replace(/\/+$/, "")}/**`), "public/**"])];
+  return [...new Set([...target.sourceDirs.map((dir) => `${trimEndOf(dir, "/")}/**`), "public/**"])];
 }
 
 export function defaultBlockedPaths(target: TargetConfig): string[] {

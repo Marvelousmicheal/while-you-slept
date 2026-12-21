@@ -1,4 +1,5 @@
 import type { CheckResult } from "../../../ledger/schema.js";
+import { restOfLine } from "../../../util/text.js";
 import { parseSitemap } from "../../scout/urls.js";
 
 const ROBOTS_DIRECTIVES = new Set(["user-agent", "allow", "disallow", "sitemap", "crawl-delay", "host", "clean-param"]);
@@ -7,6 +8,13 @@ export interface FetchedText {
   status: number;
   contentType: string;
   body: string;
+}
+
+function robotsDirective(line: string): { name: string; value: string } | undefined {
+  const match = /^([A-Za-z-]+)\s*:([\s\S]*)$/.exec(line);
+  const value = restOfLine(match?.[2] ?? "");
+  const name = match?.[1]?.toLowerCase();
+  return name === undefined || value === undefined || !ROBOTS_DIRECTIVES.has(name) ? undefined : { name, value };
 }
 
 export function checkRobots(response: FetchedText): CheckResult {
@@ -19,16 +27,16 @@ export function checkRobots(response: FetchedText): CheckResult {
   response.body.split(/\r?\n/).forEach((raw, index) => {
     const line = raw.replace(/#.*/, "").trim();
     if (line === "") return;
-    const match = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
-    const directive = match?.[1]?.toLowerCase();
-    if (!match || directive === undefined || !ROBOTS_DIRECTIVES.has(directive)) {
+    const parsed = robotsDirective(line);
+    if (!parsed) {
       problems.push(`line ${index + 1}: not a robots.txt directive: "${line}"`);
       return;
     }
+    const { name: directive, value } = parsed;
     if (directive === "user-agent") inGroup = true;
     else if (directive === "sitemap") {
       sitemapSeen = true;
-      if (!/^https?:\/\//.test(match[2] ?? "")) problems.push(`line ${index + 1}: Sitemap must be an absolute URL`);
+      if (!/^https?:\/\//.test(value)) problems.push(`line ${index + 1}: Sitemap must be an absolute URL`);
     } else if (!inGroup) problems.push(`line ${index + 1}: "${line}" comes before any User-agent line`);
     else if (sitemapSeen && (directive === "allow" || directive === "disallow")) {
       problems.push(`line ${index + 1}: "${line}" after the Sitemap line looks misplaced (it still belongs to the last User-agent group)`);

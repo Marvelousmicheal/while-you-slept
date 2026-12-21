@@ -22,9 +22,42 @@ function isAbsoluteHttpUrl(value: string): boolean {
   }
 }
 
+function isSpace(char: string | undefined): boolean {
+  return char !== undefined && /\s/.test(char);
+}
+
+function skipSpace(text: string, from: number): number {
+  let at = from;
+  while (isSpace(text[at])) at += 1;
+  return at;
+}
+
+const TITLE_DASHES = new Set(["-", "–", "—"]);
+
+/** Splits on `|`, with or without spaces, and on a dash with spaces around it, in one pass over the title. */
+export function titleSegments(title: string): string[] {
+  const segments: string[] = [];
+  let start = 0;
+  let at = 0;
+  while (at < title.length) {
+    const mark = skipSpace(title, at);
+    const spaced = mark > at && isSpace(title[mark + 1]);
+    if (title[mark] === "|") {
+      segments.push(title.slice(start, at));
+      // A pipe with one space before it takes only one after it, so a dash next to it still finds its own space.
+      start = spaced && mark - at === 1 ? mark + 2 : skipSpace(title, mark + 1);
+      at = start;
+    } else if (spaced && TITLE_DASHES.has(title[mark] ?? "")) {
+      segments.push(title.slice(start, mark - 1));
+      start = mark + 2;
+      at = start;
+    } else at = mark + 1;
+  }
+  return [...segments, title.slice(start)];
+}
+
 export function hasRepeatedTitleSegment(title: string): boolean {
-  const parts = title
-    .split(/\s[|–—-]\s|\s*\|\s*/)
+  const parts = titleSegments(title)
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean);
   return parts.some((part, i) => i > 0 && part === parts[i - 1]);

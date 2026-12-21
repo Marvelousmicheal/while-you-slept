@@ -1,4 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
+import { trimEndOf } from "../../util/text.js";
 
 const SKIPPED_EXTENSIONS = /\.(png|jpe?g|gif|svg|webp|ico|pdf|zip|xml|txt|json|css|js|map|woff2?)$/i;
 
@@ -13,7 +14,7 @@ export function normalizePagePath(href: string, baseUrl: string): string | undef
   if (!/^https?:$/.test(url.protocol)) return undefined;
   const path = url.pathname.replace(/\/{2,}/g, "/");
   if (SKIPPED_EXTENSIONS.test(path)) return undefined;
-  return path.length > 1 ? path.replace(/\/+$/, "") : "/";
+  return path.length > 1 ? trimEndOf(path, "/") : "/";
 }
 
 export function parseSitemap(xml: string): { kind: "urlset" | "index"; locs: string[] } {

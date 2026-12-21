@@ -1,4 +1,6 @@
 // All text is HTML-escaped first; only http(s), mailto, in-page and same-site links survive.
+import { hasLineBreak, restOfLine } from "../util/text.js";
+import { inlineTokens } from "./inlineTokens.js";
 
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -17,8 +19,6 @@ export function safeHref(url: string): string | undefined {
   return `/${trimmed.replace(/^\.\//, "")}`;
 }
 
-const INLINE = /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
-
 function formatText(text: string): string {
   return escapeHtml(text).replaceAll(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }
@@ -34,11 +34,10 @@ function link(label: string, url: string): string {
 export function inline(text: string): string {
   let html = "";
   let last = 0;
-  for (const match of text.matchAll(INLINE)) {
-    html += formatText(text.slice(last, match.index));
-    const [, code, label, url] = match;
-    html += code === undefined ? link(label ?? "", url ?? "") : `<code>${escapeHtml(code)}</code>`;
-    last = match.index + match[0].length;
+  for (const token of inlineTokens(text)) {
+    html += formatText(text.slice(last, token.start));
+    html += token.kind === "link" ? link(token.label, token.url) : `<code>${escapeHtml(token.code)}</code>`;
+    last = token.end;
   }
   return html + formatText(text.slice(last));
 }
@@ -47,10 +46,22 @@ export function slug(text: string): string {
   return text.toLowerCase().replaceAll(/[^a-z\d]+/g, "-").replaceAll(/^-|-$/g, "");
 }
 
-const HEADING = /^(#{1,6})\s+(.+)$/;
-const LIST_ITEM = /^(\s*)(?:[-*]|\d+\.)\s+(.*)$/;
-const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+const HEADING = /^(#{1,6})\s([\s\S]+)$/;
+const LIST_ITEM = /^(\s*)(?:[-*]|\d+\.)(\s[\s\S]*)$/;
+const SEPARATOR_CELL = /^:?-{3,}:?$/;
 const FENCE = /^```/;
+
+function headingLine(line: string): { level: number; text: string } | undefined {
+  const [, hashes = "", rest = ""] = HEADING.exec(line) ?? [];
+  const text = rest.trimStart() || rest.slice(-1);
+  return text === "" || hasLineBreak(text) ? undefined : { level: hashes.length, text };
+}
+
+export function isTableSeparator(line: string): boolean {
+  const row = line.startsWith("|") ? line.slice(1) : line;
+  const inner = row.endsWith("|") ? row.slice(0, -1) : row;
+  return inner.split("|").every((cell) => SEPARATOR_CELL.test(cell.trim()));
+}
 
 function cells(row: string): string[] {
   return row
@@ -69,8 +80,9 @@ interface ListLine {
 
 function listLine(line: string): ListLine | undefined {
   const match = LIST_ITEM.exec(line);
-  if (!match) return undefined;
-  return { indent: match[1]?.length ?? 0, ordered: /^\s*\d/.test(line), text: match[2] ?? "" };
+  const text = restOfLine(match?.[2] ?? "");
+  if (!match || text === undefined) return undefined;
+  return { indent: match[1]?.length ?? 0, ordered: /^\s*\d/.test(line), text };
 }
 
 function renderList(items: readonly ListLine[]): string {
@@ -108,8 +120,8 @@ class BlockParser {
   private block(line: string): void {
     if (line.trim() === "") this.i++;
     else if (FENCE.test(line)) this.code();
-    else if (HEADING.test(line)) this.heading(line);
-    else if (line.trim().startsWith("|") && TABLE_SEPARATOR.test(this.line(1).trim())) this.table();
+    else if (headingLine(line)) this.heading(line);
+    else if (line.trim().startsWith("|") && isTableSeparator(this.line(1).trim())) this.table();
     else if (listLine(line)) this.list();
     else this.paragraph();
   }
@@ -129,9 +141,8 @@ class BlockParser {
 
   private heading(line: string): void {
     this.i++;
-    const [, hashes = "#", text = ""] = HEADING.exec(line) ?? [];
+    const { level, text } = headingLine(line) ?? { level: 1, text: "" };
     this.lastHeading = text.replaceAll(/[`*]/g, "");
-    const level = hashes.length;
     this.out.push(`<h${level} id="${slug(this.lastHeading)}">${inline(text)}</h${level}>`);
   }
 
@@ -152,7 +163,7 @@ class BlockParser {
 
   private paragraph(): void {
     const first = this.lines[this.i++] ?? "";
-    const rest = this.takeWhile((line) => line.trim() !== "" && !HEADING.test(line) && !FENCE.test(line) && !listLine(line));
+    const rest = this.takeWhile((line) => line.trim() !== "" && !headingLine(line) && !FENCE.test(line) && !listLine(line));
     this.out.push(`<p>${[first, ...rest].map((line) => inline(line.trim())).join(" ")}</p>`);
   }
 }

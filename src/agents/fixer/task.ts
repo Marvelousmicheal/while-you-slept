@@ -44,7 +44,7 @@ export function buildTask(group: IssueGroup, context: TaskContext, previousFailu
     where,
     "",
     "Issues:",
-    ...group.issues.flatMap(describeIssue),
+    ...group.issues.flatMap((issue, index) => describeIssue(issue, index)),
     "",
     "Rules:",
     "- Change as little as possible. Keep behaviour and the visual design the same.",

@@ -529,6 +529,17 @@ function applyState(view) {
   tick();
 }
 
+/** A scrolling area is a tab stop only while it overflows: keyboards can always scroll it and never stop there for nothing. */
+function keepKeyboardScrollable(region) {
+  const update = () => {
+    const overflows = region.scrollWidth > region.clientWidth || region.scrollHeight > region.clientHeight;
+    if (overflows) region.tabIndex = 0;
+    else if (region !== document.activeElement) region.removeAttribute("tabindex");
+  };
+  const observer = new ResizeObserver(update);
+  for (const box of [region, ...region.children]) observer.observe(box);
+}
+
 function setConnection(text) {
   byId("connection").textContent = text;
 }
@@ -548,6 +559,9 @@ function setUp() {
     if (event.target === viewer) viewer.close();
   });
   byId("agent-filter").addEventListener("change", applyFilter);
+  ensureColumns();
+  keepKeyboardScrollable(byId("board"));
+  keepKeyboardScrollable(byId("log-panel"));
   setInterval(tick, 1000);
   connect();
 }

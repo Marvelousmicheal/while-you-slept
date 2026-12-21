@@ -1,6 +1,7 @@
 import { IMPACTS, type Issue, type IssueState } from "../../ledger/schema.js";
 import { groupProblems } from "../../ledger/problems.js";
 import { stableId } from "../../util/hash.js";
+import { trimBothOf, trimEndOf } from "../../util/text.js";
 import { FIX_BRANCH_PREFIX } from "../../vcs/git.js";
 
 export const FIXABLE_STATES: readonly IssueState[] = ["found", "assigned", "fixing"];
@@ -14,12 +15,8 @@ export interface IssueGroup {
 }
 
 function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
+  const dashed = text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return trimEndOf(trimBothOf(dashed, "-").slice(0, 40), "-");
 }
 
 /** The hash keeps two files with the same base name on different branches. */
@@ -61,5 +58,5 @@ export function fixesTried(group: IssueGroup): number {
 }
 
 export function groupRules(group: IssueGroup): string[] {
-  return [...new Set(group.issues.map((issue) => issue.rule))].sort();
+  return [...new Set(group.issues.map((issue) => issue.rule))].sort((a, b) => a.localeCompare(b));
 }

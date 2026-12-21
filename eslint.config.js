@@ -35,6 +35,7 @@ export default tseslint.config(
         matchMedia: "readonly",
         performance: "readonly",
         requestAnimationFrame: "readonly",
+        ResizeObserver: "readonly",
       },
     },
   },

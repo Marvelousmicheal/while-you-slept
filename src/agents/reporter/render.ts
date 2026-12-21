@@ -106,7 +106,7 @@ function screenshotsCell(issue: Issue, ledger: Ledger): string {
 function groupCells(issues: readonly Issue[], first: Issue): { target: string; rules: string; file: string; attempts: number } {
   return {
     target: first.target,
-    rules: [...new Set(issues.map((i) => i.rule))].sort().join(", "),
+    rules: [...new Set(issues.map((i) => i.rule))].sort((a, b) => a.localeCompare(b)).join(", "),
     file: first.sourceFile ? `\`${first.sourceFile.path}\`` : "unknown",
     attempts: Math.max(...issues.map((i) => i.attempts)),
   };

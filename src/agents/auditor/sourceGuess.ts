@@ -20,9 +20,16 @@ const MAX_FILE_BYTES = 300_000;
 const GENERIC = new Set(["container", "wrapper", "root", "content", "row", "col", "active", "button", "link", "icon", "title", "main", "header", "footer"]);
 const HEAD_FILES = ["public/index.html", "index.html", "app/layout.tsx", "src/app/layout.tsx", "pages/_document.tsx", "src/pages/_document.tsx"];
 
+const CSS_MODULE_HASH_MIN = 4;
+
+/** `Component_class__hash`, as CSS modules name classes, gives the component and the class. */
 export function splitCssModuleClass(name: string): string[] {
-  const match = /^([A-Za-z][A-Za-z0-9]*)_([A-Za-z][\w-]*?)__[\w-]{4,}$/.exec(name);
-  return match ? [match[1] ?? "", match[2] ?? ""].filter(Boolean) : [name];
+  const split = name.indexOf("_");
+  const [component, rest] = [name.slice(0, split), name.slice(split + 1)];
+  if (split === -1 || !/^[A-Za-z][A-Za-z0-9]*$/.test(component) || !/^[A-Za-z][\w-]*$/.test(rest)) return [name];
+  const hashMark = rest.indexOf("__", 1);
+  if (hashMark === -1 || rest.length - (hashMark + 2) < CSS_MODULE_HASH_MIN) return [name];
+  return [component, rest.slice(0, hashMark)];
 }
 
 function usable(token: string): boolean {
