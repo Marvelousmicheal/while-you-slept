@@ -320,6 +320,24 @@ h1 {
   animation: pulse 2.4s var(--ease) infinite;
 }
 
+.pill[data-status="waiting"] {
+  color: var(--accent);
+}
+
+.pill[data-status="waiting"] .pill-dot {
+  border-color: var(--accent);
+}
+
+.wait-notice {
+  color: var(--accent);
+  font-size: var(--fs-16);
+  font-weight: 500;
+}
+
+.wait-notice:not(:empty) {
+  margin-top: var(--s3);
+}
+
 .pill[data-status="finished"] {
   color: var(--ok);
 }

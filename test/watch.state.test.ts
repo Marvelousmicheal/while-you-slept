@@ -80,7 +80,7 @@ describe("log lines", () => {
 describe("dashboard view", () => {
   it("summarizes targets, scores, checks, issues and screenshots", () => {
     const view = buildView("2026-12-17", sampleLedger(), { screenshots: { site: ["index.png", "blog.png"] }, reportAvailable: true }, QUIET);
-    expect(view.summary).toEqual({ sites: 1, pagesAudited: 2, pagesTotal: 3, issues: 2, fixed: 0, prsOpened: 1, needsHuman: 0 });
+    expect(view.summary).toEqual({ sites: 1, pagesAudited: 2, pagesTotal: 3, problems: 2, elements: 2, fixed: 0, prsOpened: 1, needsHuman: 0 });
     expect(view.targets[0]).toMatchObject({
       name: "site",
       url: "http://localhost:1",
@@ -94,9 +94,9 @@ describe("dashboard view", () => {
         { url: "/screenshots/site/blog.png", label: "blog.png" },
       ],
     });
-    expect(view.issues.map((i) => [i.rule, i.title, i.state, i.pageCount, i.prUrl])).toEqual([
-      ["image-alt", "Images without alt text", "found", 2, null],
-      ["seo-title", "Title", "pr_opened", 1, "https://github.com/o/r/pull/1"],
+    expect(view.problems.map((p) => [p.rules, p.title, p.state, p.elementCount, p.pageCount, p.prUrl])).toEqual([
+      [["image-alt"], "Images without alt text", "found", 1, 2, null],
+      [["seo-title"], "Title", "pr_opened", 1, 1, "https://github.com/o/r/pull/1"],
     ]);
     expect(view.reportAvailable).toBe(true);
   });
@@ -116,12 +116,27 @@ describe("dashboard view", () => {
     Object.assign(ledger.issues[0]!, { state: "pr_opened", prUrl: url, reason: alreadyProposedReason(url) });
     const view = buildView("2026-12-17", ledger, NO_FILES, QUIET);
     expect(view.summary).toMatchObject({ prsOpened: 2, needsHuman: 0 });
-    expect(view.issues.find((i) => i.prUrl === url)?.state).toBe("pr_opened");
+    expect(view.problems.find((p) => p.prUrl === url)?.state).toBe("pr_opened");
+  });
+
+  it("shows one card per problem, titled after its most severe rule", () => {
+    const ledger = newLedger("2026-12-17", NOW);
+    const sourceFile = { path: "src/App.js", confidence: "high" as const, matchedOn: ["app"] };
+    upsertIssue(ledger, candidate({ kind: "seo", rule: "seo-title", impact: "minor", selector: "title", pages: ["/"], sourceFile }), NOW);
+    for (const id of ["a", "b", "c"]) upsertIssue(ledger, candidate({ rule: "color-contrast", impact: "serious", selector: `#${id}`, pages: ["/", `/${id}`], sourceFile }), NOW);
+    const view = buildView("2026-12-17", ledger, NO_FILES, QUIET);
+    expect(view.summary).toMatchObject({ problems: 1, elements: 4 });
+    expect(view.problems).toEqual([
+      {
+        id: "site src/App.js", target: "site", kinds: ["a11y", "seo"], rules: ["color-contrast", "seo-title"], title: "Low colour contrast",
+        impact: "serious", state: "found", elementCount: 4, pageCount: 4, sourceFile: "src/App.js", prUrl: null,
+      },
+    ]);
   });
 
   it("is empty but valid before the ledger exists", () => {
     const view = buildView("2026-12-17", undefined, NO_FILES, QUIET);
-    expect(view).toMatchObject({ runId: "2026-12-17", startedAt: null, status: "idle", targets: [], issues: [] });
+    expect(view).toMatchObject({ runId: "2026-12-17", startedAt: null, status: "idle", targets: [], problems: [], waitingForResetAt: null });
     expect(view.summary.sites).toBe(0);
   });
 
@@ -157,6 +172,19 @@ describe("dashboard view", () => {
     expect(runStatus(allDone, { logUpdatedAt: longAgo, now })).toEqual({ status: "finished", finishedAt: "2026-12-17T21:58:00.000Z" });
     expect(runStatus(allDone, { logUpdatedAt: justNow, now }).status).toBe("live");
     expect(runStatus(undefined, QUIET).status).toBe("idle");
+  });
+
+  it("shows a wait for the usage limit while the heartbeat goes on, and idle once it stops", () => {
+    const resetsAt = "2026-12-18T02:00:00.000Z";
+    const ledger: Ledger = { ...sampleLedger(), usageLimit: { hitAt: NOW, resetsAt, waitingUntil: "2026-12-18T02:02:00.000Z" } };
+    const viewAfter = (minutes: number, shown = ledger) => {
+      const { status, waitingForResetAt } = buildView("r", shown, NO_FILES, { logUpdatedAt: NOW, now: Date.parse(NOW) + minutes * 60_000 });
+      return { status, waitingForResetAt };
+    };
+    expect(viewAfter(10)).toEqual({ status: "waiting", waitingForResetAt: resetsAt });
+    expect(viewAfter(12)).toEqual({ status: "idle", waitingForResetAt: null });
+    const over: Ledger = { ...ledger, usageLimit: { hitAt: NOW, resetsAt, waitingUntil: null } };
+    expect(viewAfter(0, over)).toEqual({ status: "live", waitingForResetAt: null });
   });
 
   it("counts issues with a fix written as fixed, unless they ended with a human", () => {
@@ -228,15 +256,15 @@ describe("RunReader", () => {
     writeFileSync(paths.ledger, text);
     const reader = new RunReader(paths);
     await reader.refresh();
-    expect(reader.view().summary.issues).toBe(2);
+    expect(reader.view().summary.problems).toBe(2);
 
     writeFileSync(paths.ledger, text.slice(0, 200));
     await reader.refresh();
-    expect(reader.view().summary.issues).toBe(2);
+    expect(reader.view().summary.problems).toBe(2);
 
     writeFileSync(paths.ledger, JSON.stringify(newLedger("2026-12-17", NOW)));
     await reader.refresh();
-    expect(reader.view().summary.issues).toBe(0);
+    expect(reader.view().summary.problems).toBe(0);
   });
 
   it("reads only new complete log lines and finishes a torn line once it is written", async () => {

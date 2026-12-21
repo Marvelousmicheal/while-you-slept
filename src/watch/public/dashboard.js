@@ -1,6 +1,6 @@
 // Read-only: it never sends anything back. Text always goes into the page as text, never as HTML.
 
-const ISSUE_COLUMNS = [
+const PROBLEM_COLUMNS = [
   ["found", "Found"],
   ["assigned", "Assigned"],
   ["fixing", "Fixing"],
@@ -8,8 +8,8 @@ const ISSUE_COLUMNS = [
   ["pr_opened", "PR opened"],
   ["needs_human", "Needs a human"],
 ];
-const COLUMN_LABELS = new Map(ISSUE_COLUMNS);
-const STATUS_LABELS = { live: "Live", idle: "Idle", finished: "Finished" };
+const COLUMN_LABELS = new Map(PROBLEM_COLUMNS);
+const STATUS_LABELS = { live: "Live", waiting: "Waiting", idle: "Idle", finished: "Finished" };
 const STEP_LABELS = { scouting: "Scout", auditing: "Audit", fixing: "Fix", verifying: "Verify", done: "Done" };
 const STEP_STATES = { done: "Done", current: "In progress", skipped: "Skipped", pending: "Pending" };
 const ROW_LABELS = { resume: "Resume", handoff: "Handoff" };
@@ -71,8 +71,12 @@ function icon(name) {
   return svg;
 }
 
+function formatCount(count) {
+  return count.toLocaleString("en-US");
+}
+
 function plural(count, word) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
 }
 
 function isWebUrl(url) {
@@ -91,6 +95,14 @@ function formatDuration(ms) {
 
 function timeOfDay(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** `14:00`, as Tirion prints it, with the weekday when it is not today. */
+function resetTime(iso) {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (date.toDateString() === new Date().toDateString()) return time;
+  return `${time} on ${date.toLocaleDateString("en-US", { weekday: "long" })}`;
 }
 
 function runDateText(runId) {
@@ -113,14 +125,14 @@ function setNumber(node, to) {
   const from = Number(node.dataset.value ?? 0);
   node.dataset.value = String(to);
   if (from === to || reducedMotion.matches) {
-    node.textContent = String(to);
+    node.textContent = formatCount(to);
     return;
   }
   const started = performance.now();
   const step = (now) => {
     if (node.dataset.value !== String(to)) return;
     const t = Math.min(1, (now - started) / NUMBER_TWEEN_MS);
-    node.textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+    node.textContent = formatCount(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
     if (t < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -152,9 +164,17 @@ function renderHeader(view) {
   }
 }
 
+/** The text changes only with the wait itself, so screen readers hear it once. */
+function renderWaiting(view) {
+  const text = view.waitingForResetAt ? `Waiting for the usage limit to reset at ${resetTime(view.waitingForResetAt)}` : "";
+  const notice = byId("wait-notice");
+  if (notice.textContent !== text) notice.textContent = text;
+}
+
 function renderStats(summary) {
   for (const node of document.querySelectorAll("[data-stat]")) setNumber(node, summary[node.dataset.stat] ?? 0);
-  byId("stat-pages-total").textContent = `of ${summary.pagesTotal}`;
+  byId("stat-pages-total").textContent = `of ${formatCount(summary.pagesTotal)}`;
+  byId("stat-elements").textContent = `on ${plural(summary.elements, "element")}`;
   for (const node of document.querySelectorAll(".stat[data-good]")) {
     const value = summary[node.querySelector("[data-stat]").dataset.stat];
     node.dataset.tone = value > 0 ? "ok" : "quiet";
@@ -287,12 +307,12 @@ function renderTargets(view) {
   byId("targets").replaceChildren(...(cards.length > 0 ? cards : [el("p", { className: "empty panel", text: "No targets in the ledger yet." })]));
 }
 
-// Issue board ----------------------------------------------------------------------------------------
+// Problem board --------------------------------------------------------------------------------------
 
 function ensureColumns() {
   if (app.columns.size > 0) return;
   const board = byId("board");
-  for (const [state, label] of ISSUE_COLUMNS) {
+  for (const [state, label] of PROBLEM_COLUMNS) {
     const headingId = `column-${state}`;
     const count = el("span", { className: "count num", text: "0" });
     const list = el("ul", { className: "column-list", "aria-labelledby": headingId });
@@ -300,48 +320,61 @@ function ensureColumns() {
       el("span", { className: "column-title" }, [el("span", { className: "column-dot", "aria-hidden": "true" }), label]),
       hidden(", "),
       count,
-      hidden(" issues"),
+      hidden(" problems"),
     ]);
     board.append(el("div", { className: "column", "data-state": state }, [heading, list, el("p", { className: "empty column-empty", text: "Nothing here yet" })]));
     app.columns.set(state, { list, count });
   }
 }
 
-function issueCard(issue, key) {
-  const source = issue.sourceFile
-    ? el("code", { className: "issue-source", title: issue.sourceFile, text: issue.sourceFile })
+function kindChip(kind) {
+  return el("span", { className: "chip chip-kind" }, [hidden("Kind: "), kind === "seo" ? "SEO" : "a11y"]);
+}
+
+function problemTitle(problem) {
+  const more = problem.rules.length - 1;
+  return more > 0 ? `${problem.title}, and ${plural(more, "more rule")}` : problem.title;
+}
+
+function problemCard(problem, key) {
+  const source = problem.sourceFile
+    ? el("code", { className: "issue-source", title: problem.sourceFile, text: problem.sourceFile })
     : el("span", { text: "Source file unknown" });
-  const pr = isWebUrl(issue.prUrl) ? el("a", { className: "issue-pr", href: issue.prUrl, rel: "noopener noreferrer", text: "View pull request" }) : "";
+  const pr = isWebUrl(problem.prUrl) ? el("a", { className: "issue-pr", href: problem.prUrl, rel: "noopener noreferrer", text: "View pull request" }) : "";
+  const extent = `${plural(problem.elementCount, "element")} on ${plural(problem.pageCount, "page")}`;
   const card = el("li", { className: "issue" }, [
     el("p", { className: "chips" }, [
-      el("span", { className: "chip", "data-impact": issue.impact }, [hidden("Impact: "), issue.impact]),
-      el("span", { className: "chip chip-kind" }, [hidden("Kind: "), issue.kind === "seo" ? "SEO" : "a11y"]),
-      el("span", { className: "issue-target", text: issue.target }),
+      el("span", { className: "chip", "data-impact": problem.impact }, [hidden("Impact: "), problem.impact]),
+      ...problem.kinds.map(kindChip),
+      el("span", { className: "issue-target", text: problem.target }),
     ]),
-    el("p", { className: "issue-title", text: issue.title }),
-    el("code", { className: "issue-rule", text: issue.rule }),
-    el("p", { className: "issue-meta" }, [el("span", { className: "num", text: `${plural(issue.pageCount, "page")} affected` }), source]),
+    el("p", { className: "issue-title", text: problemTitle(problem) }),
+    el("code", { className: "issue-rule", text: problem.rules.join(", ") }),
+    el("p", { className: "issue-meta" }, [el("span", { className: "num", text: extent }), source]),
     pr,
   ]);
   card.dataset.key = key;
-  card.dataset.state = issue.state;
+  card.dataset.state = problem.state;
   return card;
 }
 
 /** Unchanged cards stay in place so focus and the FLIP animation are not disturbed. */
-function placeIssue(issue) {
-  const key = JSON.stringify(issue);
-  const previous = app.cards.get(issue.id);
+function placeProblem(problem) {
+  const key = JSON.stringify(problem);
+  const previous = app.cards.get(problem.id);
   if (previous?.dataset.key === key) return null;
-  const card = issueCard(issue, key);
+  const card = problemCard(problem, key);
   const hadFocus = previous?.contains(document.activeElement) ?? false;
-  const moved = previous !== undefined && previous.dataset.state !== issue.state;
-  previous?.remove();
-  if (moved) app.pending.moves.push(`${issue.title} on ${issue.target} moved to ${COLUMN_LABELS.get(issue.state)}.`);
-  app.columns.get(issue.state)?.list.append(card);
-  app.cards.set(issue.id, card);
+  const moved = previous !== undefined && previous.dataset.state !== problem.state;
+  if (moved) app.pending.moves.push(`${problemTitle(problem)} on ${problem.target} moved to ${COLUMN_LABELS.get(problem.state)}.`);
+  if (previous && !moved) previous.replaceWith(card);
+  else {
+    previous?.remove();
+    app.columns.get(problem.state)?.list.append(card);
+  }
+  app.cards.set(problem.id, card);
   if (hadFocus) card.querySelector("a")?.focus();
-  return moved ? issue.id : null;
+  return moved ? problem.id : null;
 }
 
 /** FLIP: each card that changed column slides from where it was to where it is now. */
@@ -359,16 +392,16 @@ function slideMoved(before, ids) {
   }
 }
 
-function renderBoard(issues) {
+function renderBoard(problems) {
   ensureColumns();
   const before = new Map([...app.cards].map(([id, card]) => [id, card.getBoundingClientRect()]));
-  const ids = new Set(issues.map((issue) => issue.id));
+  const ids = new Set(problems.map((problem) => problem.id));
   for (const [id, card] of app.cards) {
     if (ids.has(id)) continue;
     card.remove();
     app.cards.delete(id);
   }
-  const moved = issues.map(placeIssue).filter((id) => id !== null);
+  const moved = problems.map(placeProblem).filter((id) => id !== null);
   for (const { list, count } of app.columns.values()) count.textContent = String(list.children.length);
   slideMoved(before, moved);
 }
@@ -468,7 +501,7 @@ function renderGallery(targets) {
 function flushAnnouncement() {
   const { lines, latest, moves } = app.pending;
   if ((lines === 0 && moves.length === 0) || Date.now() - app.lastAnnouncedAt < ANNOUNCE_EVERY_MS) return;
-  const parts = moves.length > 3 ? [`${moves.length} issues changed state.`] : [...moves];
+  const parts = moves.length > 3 ? [`${moves.length} problems changed state.`] : [...moves];
   if (lines > 0) parts.push(`${plural(lines, "new log line")}. Latest: ${latest}`);
   byId("announcer").textContent = parts.join(" ");
   app.pending = { lines: 0, latest: "", moves: [] };
@@ -491,10 +524,11 @@ function tick() {
 function applyState(view) {
   app.view = view;
   renderHeader(view);
+  renderWaiting(view);
   renderStats(view.summary);
   renderTimeline(view);
   renderTargets(view);
-  renderBoard(view.issues);
+  renderBoard(view.problems);
   renderGallery(view.targets);
   tick();
 }

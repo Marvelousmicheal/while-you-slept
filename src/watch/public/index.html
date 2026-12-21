@@ -38,7 +38,7 @@
           <li><a href="#stats-heading">Overview</a></li>
           <li><a href="#timeline-heading">Timeline</a></li>
           <li><a href="#targets-heading">Targets</a></li>
-          <li><a href="#board-heading">Issues</a></li>
+          <li><a href="#board-heading">Problems</a></li>
           <li><a href="#activity-heading">Activity</a></li>
           <li><a href="#gallery-heading">Screenshots</a></li>
         </ul>
@@ -46,6 +46,7 @@
     </header>
 
     <main id="main" tabindex="-1">
+      <p id="wait-notice" class="container wait-notice num" role="status"></p>
       <section class="container section" aria-labelledby="stats-heading">
         <h2 id="stats-heading" class="section-label">Tonight at a glance</h2>
         <dl class="stats">
@@ -54,8 +55,8 @@
             <dd><span class="stat-value num" data-stat="pagesAudited">0</span> <span class="stat-note num" id="stat-pages-total"></span></dd>
           </div>
           <div class="stat">
-            <dt>Issues found</dt>
-            <dd><span class="stat-value num" data-stat="issues">0</span></dd>
+            <dt>Problems found</dt>
+            <dd><span class="stat-value num" data-stat="problems">0</span> <span class="stat-note num" id="stat-elements"></span></dd>
           </div>
           <div class="stat" data-good>
             <dt>Fixed</dt>
@@ -101,7 +102,7 @@
 
       <section class="section" aria-labelledby="board-heading">
         <div class="container container-wide">
-          <h2 id="board-heading" class="section-label">Issue board</h2>
+          <h2 id="board-heading" class="section-label">Problem board</h2>
           <div id="board" class="board" role="region" aria-labelledby="board-heading" tabindex="0"></div>
         </div>
       </section>

@@ -1,4 +1,5 @@
 import {
+  IMPACTS,
   ledgerSchema,
   type CheckResult,
   type Impact,
@@ -8,7 +9,9 @@ import {
   type TargetRecord,
   type TargetStage,
 } from "../ledger/schema.js";
+import { groupProblems, type Problem } from "../ledger/problems.js";
 import { countPullRequests, reached } from "../ledger/transitions.js";
+import { WAIT_HEARTBEAT_MS } from "../run/usageWait.js";
 import type { TimelineMarker } from "./logEntries.js";
 import { ruleTitle } from "./ruleTitles.js";
 
@@ -23,8 +26,10 @@ export interface TargetStep {
   status: StepStatus;
 }
 
-export type RunStatus = "live" | "idle" | "finished";
+export type RunStatus = "live" | "waiting" | "idle" | "finished";
 export const LIVE_WINDOW_MS = 60_000;
+/** A waiting crew logs only its heartbeat, so it counts as alive until one is a minute late. */
+export const WAITING_WINDOW_MS = WAIT_HEARTBEAT_MS + LIVE_WINDOW_MS;
 
 export interface Activity {
   logUpdatedAt: string | null;
@@ -51,14 +56,16 @@ export interface TargetView {
   screenshots: ScreenshotView[];
 }
 
-export interface IssueView {
+export interface ProblemView {
   id: string;
   target: string;
-  kind: Issue["kind"];
-  rule: string;
+  kinds: Issue["kind"][];
+  /** Most severe first; the title names the first one. */
+  rules: string[];
   title: string;
   impact: Impact;
   state: IssueState;
+  elementCount: number;
   pageCount: number;
   sourceFile: string | null;
   prUrl: string | null;
@@ -68,8 +75,9 @@ export interface Summary {
   sites: number;
   pagesAudited: number;
   pagesTotal: number;
-  issues: number;
-  /** Issues with a fix written (it reached verifying) that did not end with a human. */
+  problems: number;
+  elements: number;
+  /** Problems with a fix written (every element reached verifying) that did not end with a human. */
   fixed: number;
   prsOpened: number;
   needsHuman: number;
@@ -82,10 +90,12 @@ export interface DashboardView {
   status: RunStatus;
   /** When the run finished: the ledger's end, else the last target's finish. */
   finishedAt: string | null;
+  /** When the usage limit resets, while the crew waits for it. */
+  waitingForResetAt: string | null;
   resumes: number;
   summary: Summary;
   targets: TargetView[];
-  issues: IssueView[];
+  problems: ProblemView[];
   timeline: TimelineMarker[];
   reportAvailable: boolean;
 }
@@ -137,12 +147,15 @@ function latest(times: readonly (string | null)[]): string | null {
 
 /**
  * Finished when the ledger has an end time, or when every target is done and the log went quiet;
+ * waiting while the crew sleeps until a usage limit resets and its heartbeat goes on;
  * live while the log changed in the last minute; idle otherwise.
  */
 export function runStatus(ledger: Ledger | undefined, activity: Activity): { status: RunStatus; finishedAt: string | null } {
   if (ledger?.endedAt) return { status: "finished", finishedAt: ledger.endedAt };
   const { logUpdatedAt, now } = activity;
-  if (logUpdatedAt !== null && now - Date.parse(logUpdatedAt) < LIVE_WINDOW_MS) return { status: "live", finishedAt: null };
+  const quietMs = logUpdatedAt === null ? Infinity : now - Date.parse(logUpdatedAt);
+  if (ledger?.usageLimit?.waitingUntil && quietMs < WAITING_WINDOW_MS) return { status: "waiting", finishedAt: null };
+  if (quietMs < LIVE_WINDOW_MS) return { status: "live", finishedAt: null };
   const records = Object.values(ledger?.targets ?? {});
   if (records.length > 0 && records.every((r) => r.stage === "done")) {
     return { status: "finished", finishedAt: latest(records.map((r) => r.finishedAt)) ?? logUpdatedAt };
@@ -184,30 +197,38 @@ function targetView(record: TargetRecord, issues: readonly Issue[], files: reado
   };
 }
 
-function issueView(issue: Issue): IssueView {
+function problemView({ target, key, state, issues }: Problem): ProblemView {
+  const worstFirst = [...issues].sort((a, b) => IMPACTS.indexOf(b.impact) - IMPACTS.indexOf(a.impact));
+  const [worst] = worstFirst;
   return {
-    id: issue.id,
-    target: issue.target,
-    kind: issue.kind,
-    rule: issue.rule,
-    title: ruleTitle(issue.rule),
-    impact: issue.impact,
-    state: issue.state,
-    pageCount: issue.pages.length,
-    sourceFile: issue.sourceFile?.path ?? null,
-    prUrl: issue.prUrl,
+    id: `${target} ${key}`,
+    target,
+    kinds: [...new Set(worstFirst.map((issue) => issue.kind))],
+    rules: [...new Set(worstFirst.map((issue) => issue.rule))],
+    title: ruleTitle(worst?.rule ?? key),
+    impact: worst?.impact ?? "minor",
+    state,
+    elementCount: issues.length,
+    pageCount: new Set(issues.flatMap((issue) => issue.pages)).size,
+    sourceFile: worst?.sourceFile?.path ?? null,
+    prUrl: issues.find((issue) => issue.prUrl)?.prUrl ?? null,
   };
 }
 
-function summarize(targets: readonly TargetView[], issues: readonly Issue[]): Summary {
+function isFixed({ state, issues }: Problem): boolean {
+  return state !== "needs_human" && issues.every((issue) => issue.history.some((h) => h.state === "verifying"));
+}
+
+function summarize(targets: readonly TargetView[], issues: readonly Issue[], problems: readonly Problem[]): Summary {
   return {
     sites: targets.length,
     pagesAudited: targets.reduce((sum, t) => sum + t.pagesAudited, 0),
     pagesTotal: targets.reduce((sum, t) => sum + t.pagesTotal, 0),
-    issues: issues.length,
-    fixed: issues.filter((i) => i.state !== "needs_human" && i.history.some((h) => h.state === "verifying")).length,
+    problems: problems.length,
+    elements: issues.length,
+    fixed: problems.filter(isFixed).length,
     prsOpened: countPullRequests(issues),
-    needsHuman: issues.filter((issue) => issue.state === "needs_human").length,
+    needsHuman: problems.filter((problem) => problem.state === "needs_human").length,
   };
 }
 
@@ -230,6 +251,8 @@ export function buildTimeline(ledger: Ledger | undefined, logMarkers: readonly T
 /** An empty view until the ledger first reads. */
 export function buildView(runId: string, ledger: Ledger | undefined, files: RunFiles, activity: Activity): DashboardView {
   const issues = ledger?.issues ?? [];
+  const problems = groupProblems(issues);
+  const run = runStatus(ledger, activity);
   const targets = Object.values(ledger?.targets ?? {}).map((record) =>
     targetView(record, issues, files.screenshots[record.name] ?? []),
   );
@@ -237,11 +260,12 @@ export function buildView(runId: string, ledger: Ledger | undefined, files: RunF
     runId,
     startedAt: ledger?.startedAt ?? null,
     endedAt: ledger?.endedAt ?? null,
-    ...runStatus(ledger, activity),
+    ...run,
+    waitingForResetAt: run.status === "waiting" ? (ledger?.usageLimit?.resetsAt ?? null) : null,
     resumes: ledger?.resumes.length ?? 0,
-    summary: summarize(targets, issues),
+    summary: summarize(targets, issues, problems),
     targets,
-    issues: issues.map(issueView),
+    problems: problems.map(problemView),
     timeline: buildTimeline(ledger, activity.logMarkers ?? []),
     reportAvailable: files.reportAvailable,
   };
