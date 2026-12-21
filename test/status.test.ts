@@ -28,9 +28,9 @@ describe("held groups", () => {
   const l = ledgerWithHeldGroup();
 
   it("counts a group held by --no-pr once, and its issues as not still open", () => {
-    expect(l.issues.map(isHeld)).toEqual([true, true, false, false]);
-    expect(l.issues.map(isStillOpen)).toEqual([false, false, true, false]);
-    expect(groupProblems(l.issues).filter(isProblemHeld)).toHaveLength(1);
+    expect(l.issues.map((issue) => isHeld(issue))).toEqual([true, true, false, false]);
+    expect(l.issues.map((issue) => isStillOpen(issue))).toEqual([false, false, true, false]);
+    expect(groupProblems(l.issues).filter((problem) => isProblemHeld(problem))).toHaveLength(1);
   });
 
   it("is no longer held once its PR is recorded", () => {

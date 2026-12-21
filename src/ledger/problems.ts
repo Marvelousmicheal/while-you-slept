@@ -34,11 +34,11 @@ export function groupProblems(issues: readonly Issue[]): Problem[] {
 }
 
 export function isProblemOpen(problem: Problem): boolean {
-  return problem.state !== "needs_human" && problem.issues.some(isStillOpen);
+  return problem.state !== "needs_human" && problem.issues.some((issue) => isStillOpen(issue));
 }
 
 export function isProblemHeld(problem: Problem): boolean {
-  return problem.issues.every(isHeld);
+  return problem.issues.every((issue) => isHeld(issue));
 }
 
 export function formatCount(n: number): string {

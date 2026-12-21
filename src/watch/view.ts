@@ -212,7 +212,7 @@ function summarize(targets: readonly TargetView[], issues: readonly Issue[], pro
     pagesTotal: targets.reduce((sum, t) => sum + t.pagesTotal, 0),
     problems: problems.length,
     elements: issues.length,
-    fixed: problems.filter(isFixed).length,
+    fixed: problems.filter((problem) => isFixed(problem)).length,
     prsOpened: countPullRequests(issues),
     needsHuman: problems.filter((problem) => problem.state === "needs_human").length,
   };
@@ -250,7 +250,7 @@ export function buildView(runId: string, ledger: Ledger | undefined, files: RunF
     resumes: ledger?.resumes.length ?? 0,
     summary: summarize(targets, issues, problems),
     targets,
-    problems: problems.map(problemView),
+    problems: problems.map((problem) => problemView(problem)),
     timeline: buildTimeline(ledger, activity.logMarkers ?? []),
     reportAvailable: files.reportAvailable,
   };

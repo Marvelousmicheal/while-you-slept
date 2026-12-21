@@ -37,7 +37,7 @@ export function renderPlugTest(report: PlugTestReport): string {
     "",
     "## Kills and resumes",
     "",
-    ...(report.kills.length === 0 ? ["None."] : report.kills.flatMap(killLines)),
+    ...(report.kills.length === 0 ? ["None."] : report.kills.flatMap((kill, index) => killLines(kill, index))),
     "",
     "## Invariants",
     "",

@@ -61,7 +61,7 @@ export function answers(port: number): Promise<boolean> {
 const isBrowser = (p: ProcessInfo): boolean => PLAYWRIGHT_BROWSER.test(p.command);
 
 export async function readBaseline(deps: EvidenceDeps): Promise<Baseline> {
-  const browsers = (await listProcesses(deps.run)).filter(isBrowser).map((p) => p.pid);
+  const browsers = (await listProcesses(deps.run)).filter((p) => isBrowser(p)).map((p) => p.pid);
   return { browsers, branches: await fixBranches(deps) };
 }
 

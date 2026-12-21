@@ -58,7 +58,7 @@ function siteChecks(record: TargetRecord): string[] {
   for (const [name, result] of [["robots.txt", record.siteChecks.robots], ["sitemap.xml", record.siteChecks.sitemap]] as const) {
     if (!result) lines.push(`- ${name}: not checked`);
     else if (result.ok) lines.push(`- ${name}: ok`);
-    else lines.push(`- ${name}: ${result.problems.map(cell).join("; ")}`);
+    else lines.push(`- ${name}: ${result.problems.map((problem) => cell(problem)).join("; ")}`);
   }
   return lines;
 }
@@ -88,7 +88,7 @@ function targetSection(record: TargetRecord, issues: readonly Issue[]): string[]
 }
 
 function humanSection(problems: readonly Problem[]): string[] {
-  return ["## Needs a human", "", ...(problems.length === 0 ? ["None yet."] : problems.flatMap(humanLines)), ""];
+  return ["## Needs a human", "", ...(problems.length === 0 ? ["None yet."] : problems.flatMap((problem) => humanLines(problem))), ""];
 }
 
 function sonarCell(issue: Issue): string {
@@ -127,7 +127,7 @@ function fixesSection(ledger: Ledger): string[] {
 }
 
 function heldSection(ledger: Ledger): string[] {
-  const byBranch = groupBy(ledger.issues.filter(isHeld), (issue) => issue.branch ?? issue.id);
+  const byBranch = groupBy(ledger.issues.filter((issue) => isHeld(issue)), (issue) => issue.branch ?? issue.id);
   if (byBranch.size === 0) return [];
   const lines = ["## Passed checks, PR held", "", "These fixes passed every check; `--no-pr` kept them local. Run again without it to open the PRs.", "", "| Target | Rules fixed | Source file | Branch | Attempts |", "|---|---|---|---|---|"];
   for (const [branch, issues] of byBranch) {
@@ -162,8 +162,8 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
   const prs = countPullRequests(ledger.issues);
   const problems = groupProblems(ledger.issues);
   const human = problems.filter((problem) => problem.state === "needs_human");
-  const held = problems.filter(isProblemHeld).length;
-  const open = problems.filter(isProblemOpen).length;
+  const held = problems.filter((problem) => isProblemHeld(problem)).length;
+  const open = problems.filter((problem) => isProblemOpen(problem)).length;
   const end = ledger.endedAt ?? generatedAt;
   const lines = [
     `# Morning report: ${ledger.runId}`,

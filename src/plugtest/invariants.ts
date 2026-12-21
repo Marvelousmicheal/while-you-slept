@@ -91,7 +91,7 @@ function issueChecks({ ledgers }: Evidence): Invariant[] {
   const steps = ledgers.slice(1).map((ledger, i) => changesBetween(ledgers[i] ?? ledger, ledger));
   const count = `${last.issues.length} issues`;
   return [
-    invariant(moves, [...last.issues.flatMap(badMoves), ...steps.flatMap((step) => step.rewound)], count),
+    invariant(moves, [...last.issues.flatMap((issue) => badMoves(issue)), ...steps.flatMap((step) => step.rewound)], count),
     invariant(lost, steps.flatMap((step) => step.lost), count),
   ];
 }

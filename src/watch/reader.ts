@@ -32,7 +32,7 @@ async function readBytes(path: string, position: number, length: number): Promis
 
 async function listImages(dir: string): Promise<string[]> {
   try {
-    return (await readdir(dir)).filter(isImageFile).sort((a, b) => a.localeCompare(b));
+    return (await readdir(dir)).filter((name) => isImageFile(name)).sort((a, b) => a.localeCompare(b));
   } catch {
     return [];
   }
@@ -68,7 +68,7 @@ export class RunReader {
   async refresh(): Promise<LogEntry[]> {
     const [entries] = await Promise.all([this.readNewLogLines(), this.refreshLedger(), this.refreshFiles()]);
     this.recentEntries = [...this.recentEntries, ...entries].slice(-this.keepEntries);
-    const markers = entries.map(timelineMarker).filter((m): m is TimelineMarker => m !== undefined);
+    const markers = entries.map((entry) => timelineMarker(entry)).filter((m): m is TimelineMarker => m !== undefined);
     this.markers = [...this.markers, ...markers].slice(-MAX_MARKERS);
     return entries;
   }

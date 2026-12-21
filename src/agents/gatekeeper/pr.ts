@@ -40,7 +40,7 @@ export function prBody(group: IssueGroup, scores: readonly ScoreRow[], checks: r
     "",
     "| Rule | Kind | Impact | Pages | Selector | Before | After |",
     "|---|---|---|---|---|---|---|",
-    ...group.issues.map(issueRow),
+    ...group.issues.map((issue) => issueRow(issue)),
   ];
   if (scores.length > 0) {
     lines.push("", "| Page | Accessibility before | after | SEO before | after |", "|---|---|---|---|---|");

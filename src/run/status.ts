@@ -8,14 +8,14 @@ function count<T extends string>(keys: readonly T[], values: readonly T[]): stri
 function targetLines(record: TargetRecord, issues: readonly Issue[]): string[] {
   const audited = record.pages.filter((p) => p.audited).length;
   const problems = groupProblems(issues);
-  const held = problems.filter(isProblemHeld);
+  const held = problems.filter((problem) => isProblemHeld(problem));
   const elements = (kind: Issue["kind"]): string => formatCount(issues.filter((i) => i.kind === kind).length);
   return [
     "",
     `${record.name}  stage: ${record.stage}  pages audited: ${audited}/${record.pages.length}`,
     `  ${problemCount(issues)} (a11y ${elements("a11y")}, seo ${elements("seo")})`,
     `  problems by state: ${count(ISSUE_STATES, problems.map((p) => p.state))}`,
-    `  problems still open: ${problems.filter(isProblemOpen).length}; passed checks, PR held: ${held.length}`,
+    `  problems still open: ${problems.filter((problem) => isProblemOpen(problem)).length}; passed checks, PR held: ${held.length}`,
     `  elements by impact: ${count(IMPACTS, issues.map((i) => i.impact))}`,
   ];
 }

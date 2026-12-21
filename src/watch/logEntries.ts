@@ -80,7 +80,7 @@ export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
 export function parseLogText(chunk: string): LogEntry[] {
   return chunk
     .split("\n")
-    .map(parseLogLine)
+    .map((line) => parseLogLine(line))
     .filter((entry): entry is LogEntry => entry !== undefined);
 }
 

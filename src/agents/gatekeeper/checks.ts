@@ -90,7 +90,7 @@ async function reaudit(ctx: CheckContext, baseUrl: string, pages: readonly strin
   const known = ctx.ledger.snapshot().targets[target.name]?.pages ?? [];
   const merged = known.map((p) => (titles.has(p.path) ? { ...p, title: titles.get(p.path) ?? null, error: null } : p));
   candidates.push(...titleCandidates(target, merged).filter((c) => touches(c, webPages)));
-  result.found = [...new Set(candidates.filter((c) => touches(c, pages)).map(issueId))];
+  result.found = [...new Set(candidates.filter((c) => touches(c, pages)).map((c) => issueId(c)))];
   return result;
 }
 

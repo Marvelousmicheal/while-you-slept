@@ -65,7 +65,7 @@ export function needsAudit(ledger: Ledger, target: string): boolean {
 
 /** Verifying needs no fix budget, but a held group waits for a run without `--no-pr`. */
 function hasGroupsToVerify(ledger: Ledger, target: string, noPr: boolean): boolean {
-  return groupIssues(ledger.issues, target, ["verifying"]).some((group) => !(noPr && group.issues.every(isHeld)));
+  return groupIssues(ledger.issues, target, ["verifying"]).some((group) => !(noPr && group.issues.every((issue) => isHeld(issue))));
 }
 
 export function hasWork(ledger: Ledger, target: string, fixAllowed: boolean, noPr: boolean): boolean {

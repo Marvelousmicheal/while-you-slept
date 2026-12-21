@@ -81,7 +81,7 @@ export function pipeLines(
       buffered += chunk;
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
-      lines.forEach(keep);
+      for (const line of lines) keep(line);
     });
     child[stream]?.on("end", () => keep(buffered));
   }

@@ -6,7 +6,7 @@ function tokenSource(token: string): string {
   if (token === "**") return ".*";
   if (token === "*") return "[^/]*";
   if (token === "?") return "[^/]";
-  if (token.startsWith("{")) return `(?:${token.slice(1, -1).split(",").map(globSource).join("|")})`;
+  if (token.startsWith("{")) return `(?:${token.slice(1, -1).split(",").map((option) => globSource(option)).join("|")})`;
   return `\\${token}`;
 }
 

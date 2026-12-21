@@ -63,5 +63,5 @@ export function chooseRunId(runsDir: string, isUnfinished: (runId: string) => bo
   const today = localDate(now);
   const runs = listRunIds(runsDir);
   if (runs.includes(today)) return today;
-  return runs.find(isUnfinished) ?? today;
+  return runs.find((runId) => isUnfinished(runId)) ?? today;
 }

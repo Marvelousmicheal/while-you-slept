@@ -218,7 +218,7 @@ function renderTimeline(view) {
   const key = JSON.stringify(view.timeline);
   if (key !== app.timelineKey) {
     app.timelineKey = key;
-    byId("timeline-markers").replaceChildren(...view.timeline.map(markerItem));
+    byId("timeline-markers").replaceChildren(...view.timeline.map((marker) => markerItem(marker)));
   }
   positionMarkers(view);
 }
@@ -342,7 +342,7 @@ function problemCard(problem, key) {
   const card = el("li", { className: "issue" }, [
     el("p", { className: "chips" }, [
       el("span", { className: "chip", "data-impact": problem.impact }, [hidden("Impact: "), problem.impact]),
-      ...problem.kinds.map(kindChip),
+      ...problem.kinds.map((kind) => kindChip(kind)),
       el("span", { className: "issue-target", text: problem.target }),
     ]),
     el("p", { className: "issue-title", text: problemTitle(problem) }),
@@ -397,7 +397,7 @@ function renderBoard(problems) {
     card.remove();
     app.cards.delete(id);
   }
-  const moved = problems.map(placeProblem).filter((id) => id !== null);
+  const moved = problems.map((problem) => placeProblem(problem)).filter((id) => id !== null);
   for (const { list, count } of app.columns.values()) count.textContent = String(list.children.length);
   slideMoved(before, moved);
 }
@@ -488,7 +488,7 @@ function renderGallery(targets) {
   const key = JSON.stringify(targets.map((t) => [t.name, t.screenshots]));
   if (key === app.galleryKey) return;
   app.galleryKey = key;
-  const groups = targets.filter((t) => t.screenshots.length > 0).map(galleryGroup);
+  const groups = targets.filter((t) => t.screenshots.length > 0).map((target, index) => galleryGroup(target, index));
   byId("gallery").replaceChildren(...(groups.length > 0 ? groups : [el("p", { className: "empty panel", text: "No screenshots yet." })]));
 }
 

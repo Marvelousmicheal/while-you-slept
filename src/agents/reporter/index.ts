@@ -36,8 +36,8 @@ export async function runReporter(deps: ReporterDeps): Promise<ReporterHandoff> 
   if (unfinished === 0) await deps.ledger.update((draft) => advanceStage(targetRecord(draft, deps.target), "done", new Date().toISOString()));
   await writeReport(deps.ledger, deps.order, deps.reportPath);
   const problems = groupProblems(issues);
-  const open = problems.filter(isProblemOpen).length;
-  const held = problems.filter(isProblemHeld).length;
+  const open = problems.filter((problem) => isProblemOpen(problem)).length;
+  const held = problems.filter((problem) => isProblemHeld(problem)).length;
   const notes = [...(open > 0 ? [`${open} problems still open`] : []), ...(held > 0 ? [`${held} passed checks, PR held`] : [])];
   deps.log.info("report.written", { message: notes.length === 0 ? deps.reportPath : `${deps.reportPath} (${notes.join(", ")})`, problems: problems.length, issues: issues.length, open, held });
   return { role: "reporter", target: deps.target, reportPath: deps.reportPath, issues: issues.length };

@@ -228,7 +228,7 @@ const COUNTERS: Record<Exclude<GroupResult, "usage_limit" | "launch_failed">, ke
 
 /** With `--no-pr`, a group already held passed every check before, so a later turn does not check it again. */
 export async function runGatekeeper(deps: GatekeeperDeps): Promise<GatekeeperHandoff> {
-  const groups = groupIssues(deps.ledger.snapshot().issues, deps.target.name, ["verifying"]).filter((g) => !(deps.noPr && g.issues.every(isHeld)));
+  const groups = groupIssues(deps.ledger.snapshot().issues, deps.target.name, ["verifying"]).filter((g) => !(deps.noPr && g.issues.every((issue) => isHeld(issue))));
   const handoff: GatekeeperHandoff = { role: "gatekeeper", target: deps.target.name, groupsChecked: 0, prsOpened: 0, needsHuman: 0, held: 0, usageLimited: false, skipped: groups.length === 0 };
   if (groups.length === 0) {
     deps.log.info("gate.skipped", { message: "nothing to verify" });
