@@ -13,7 +13,7 @@ const START = Date.parse("2026-12-20T23:00:00.000Z");
 const AT = new Date(START).toISOString();
 
 function entry(event: string, message = event): LogEntry {
-  return { ts: AT, level: "info", agent: "crew", target: null, event, message, highlight: null, bookkeeping: false };
+  return { ts: AT, level: "info", agent: "crew", target: null, event, message, highlight: null, bookkeeping: false, branch: null, story: null };
 }
 
 /** One log line per second; the crew ends by itself after its last line. */

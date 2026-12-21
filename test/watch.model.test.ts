@@ -6,9 +6,15 @@ import {
   cardStateLabel,
   clockText,
   groupMarkers,
-  isEntryShown,
+  foldsInto,
+  isRawEntryShown,
   MARKER_GAP_PX,
   moreCards,
+  pagesText,
+  problemMeta,
+  prLabel,
+  shortPath,
+  storyParts,
   timelineAxis,
   timeOfDay,
   type RunTimes,
@@ -68,20 +74,31 @@ describe("timeline axis", () => {
   });
 });
 
-describe("event filter", () => {
-  const story = { agent: "omega", bookkeeping: false };
-  const bookkeeping = { agent: "omega", bookkeeping: true };
+describe("activity", () => {
+  const omega = { agent: "omega", bookkeeping: false };
+  const checkpoint = { agent: "omega", bookkeeping: true };
+  const pages = (target: string | null) => ({ target, story: { text: "Audited 1 page", kind: "pages" as const, url: null } });
 
-  it("hides bookkeeping until all events are asked for", () => {
-    expect(isEntryShown(story, { agent: "", showAll: false })).toBe(true);
-    expect(isEntryShown(bookkeeping, { agent: "", showAll: false })).toBe(false);
-    expect(isEntryShown(bookkeeping, { agent: "", showAll: true })).toBe(true);
+  it("hides Omega's bookkeeping from the raw log, and filters it by agent", () => {
+    expect(isRawEntryShown(omega, "")).toBe(true);
+    expect(isRawEntryShown(checkpoint, "")).toBe(false);
+    expect(isRawEntryShown(omega, "fixer")).toBe(false);
   });
 
-  it("works together with the agent filter", () => {
-    expect(isEntryShown(story, { agent: "omega", showAll: false })).toBe(true);
-    expect(isEntryShown(bookkeeping, { agent: "omega", showAll: false })).toBe(false);
-    expect(isEntryShown(bookkeeping, { agent: "fixer", showAll: true })).toBe(false);
+  it("folds a run of audited pages, or of pause heartbeats, on one site into one row", () => {
+    expect(foldsInto({ kind: "pages", target: "a" }, pages("a"))).toBe(true);
+    expect(foldsInto({ kind: "pages", target: "b" }, pages("a"))).toBe(false);
+    expect(foldsInto({ kind: "plain", target: "a" }, pages("a"))).toBe(false);
+    expect(foldsInto(null, pages("a"))).toBe(false);
+    expect(foldsInto({ kind: "pause", target: null }, { target: null, story: { text: "Paused", kind: "pause", url: null } })).toBe(true);
+    expect([1, 10].map((n) => pagesText(n))).toEqual(["Audited 1 page", "Audited 10 pages"]);
+  });
+
+  it("fills in the problem's title and a numbered pull request link", () => {
+    expect(storyParts("Opened {pr} for {fix}", "Low colour contrast")).toEqual([{ text: "Opened " }, { pr: true }, { text: " for Low colour contrast" }]);
+    expect(storyParts("Tirion started fixing {fix}", null)).toEqual([{ text: "Tirion started fixing a problem" }]);
+    expect(prLabel("https://github.com/o/r/pull/12")).toBe("pull request #12");
+    expect(prLabel(null)).toBe("a pull request");
   });
 });
 
@@ -102,6 +119,21 @@ describe("problem board", () => {
     ]);
   });
 
+  it("sums a card up in one line, naming its state only when the column does not", () => {
+    const problem = {
+      id: "x", target: "site", kinds: ["a11y" as const, "seo" as const], rules: ["color-contrast"], title: "Low colour contrast",
+      impact: "serious" as const, state: "verifying" as const, elementCount: 1, pageCount: 10, sourceFile: null, prUrl: null, branch: null,
+    };
+    expect(problemMeta(problem, true)).toBe("Serious · Accessibility · SEO · 1 element on 10 pages · Verifying");
+    expect(problemMeta({ ...problem, kinds: ["a11y"], state: "fixing", elementCount: 2, pageCount: 1 }, true)).toBe("Serious · Accessibility · 2 elements on 1 page");
+  });
+
+  it("shortens a long source path in the middle, keeping the file name", () => {
+    expect(shortPath("public/index.html")).toBe("public/index.html");
+    expect(shortPath("src/components/TwitterFollowButton/TwitterFollowButton.tsx")).toBe("src/…/TwitterFollowButton.tsx");
+    expect(shortPath("a/b/AVeryLongComponentNameThatGoesOnAndOnForever.tsx", 30)).toHaveLength(30);
+  });
+
   it("offers the rest only after six cards", () => {
     expect([0, 6, 7, 20].map((total) => moreCards(total))).toEqual([0, 0, 1, 14]);
   });
@@ -116,7 +148,7 @@ describe("marker groups", () => {
   });
 
   it("merges markers that would overlap, in order, and notes mixed kinds", () => {
-    const markers = [markerAt(0), markerAt(1), markerAt(50, "resume"), markerAt(51, "handoff")];
+    const markers = [markerAt(0), markerAt(1), markerAt(50, "resume"), markerAt(51, "pause")];
     expect(shape(markers, 1000)).toEqual([[0, "stage", 2], [0.5, "mixed", 2]]);
     expect(groupMarkers(markers, axis, 1000).flatMap((g) => g.markers)).toEqual(markers);
     expect(shape(markers, 10_000)).toHaveLength(4);

@@ -23,10 +23,17 @@ export interface BoardColumn {
   states: IssueState[];
 }
 
-export interface LogFilter {
-  agent: string;
-  showAll: boolean;
+export interface StoryPart {
+  text?: string;
+  pr?: true;
 }
+
+export interface FoldableRow {
+  kind: string;
+  target: string | null;
+}
+
+type ProblemView = DashboardView["problems"][number];
 
 export const MARKER_GAP_PX: number;
 export const BOARD_COLUMNS: readonly BoardColumn[];
@@ -35,7 +42,16 @@ export const CARDS_SHOWN: number;
 export function boardColumn(state: IssueState): BoardColumn;
 export function cardStateLabel(state: IssueState): string | null;
 export function moreCards(total: number): number;
-export function isEntryShown(entry: Pick<LogEntry, "agent" | "bookkeeping">, filter: LogFilter): boolean;
+export const IMPACT_LABELS: Readonly<Record<string, string>>;
+export const KIND_LABELS: Readonly<Record<string, string>>;
+export function isRawEntryShown(entry: Pick<LogEntry, "agent" | "bookkeeping">, agentFilter: string): boolean;
+export function foldsInto(previous: FoldableRow | null, entry: Pick<LogEntry, "story" | "target">): boolean;
+export function pagesText(count: number): string;
+export function storyParts(text: string, fixTitle: string | null): StoryPart[];
+export function prLabel(url: string | null): string;
+export function problemMeta(problem: ProblemView, showState: boolean): string;
+export function shortPath(path: string, max?: number): string;
+export function minuteOf(iso: string): number;
 export function formatDuration(ms: number): string;
 export function timeOfDay(time: string | number): string;
 export function runEnd(view: RunTimes, now: number): number;

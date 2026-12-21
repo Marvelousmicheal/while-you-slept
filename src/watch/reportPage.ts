@@ -23,7 +23,6 @@ export function reportPage(runId: string, markdown: string, timeZone?: string): 
     <a class="skip-link" href="#main">Skip to the report</a>
     <header class="report-bar container">
       <nav aria-label="Report"><a href="/">Back to the dashboard</a></nav>
-      <span class="eyebrow">Night Shift</span>
     </header>
     <main id="main" tabindex="-1" class="container report">
 ${reportBody(runId, markdown, timeZone)}

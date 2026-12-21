@@ -11,6 +11,9 @@ export const BOARD_COLUMNS = [
   { id: "needs_human", label: "Needs a human", states: ["needs_human"] },
 ];
 
+export const IMPACT_LABELS = { critical: "Critical", serious: "Serious", moderate: "Moderate", minor: "Minor" };
+export const KIND_LABELS = { a11y: "Accessibility", seo: "SEO" };
+
 export const STATE_LABELS = {
   found: "Found",
   assigned: "Assigned",
@@ -36,8 +39,54 @@ export function moreCards(total) {
   return Math.max(0, total - CARDS_SHOWN);
 }
 
-export function isEntryShown({ agent, bookkeeping }, filter) {
-  return (filter.showAll || !bookkeeping) && (filter.agent === "" || filter.agent === agent);
+/** The raw log hides only Omega's bookkeeping lines; the agent filter narrows it further. */
+export function isRawEntryShown({ agent, bookkeeping }, agentFilter) {
+  return !bookkeeping && (agentFilter === "" || agentFilter === agent);
+}
+
+/** Folds a repeating story row (pages audited, a pause heartbeat) into the row above it when both are of that kind on the same site. */
+export function foldsInto(previous, entry) {
+  const kind = entry.story?.kind;
+  return previous !== null && (kind === "pages" || kind === "pause") && previous.kind === kind && previous.target === entry.target;
+}
+
+export function pagesText(count) {
+  return `Audited ${count} page${count === 1 ? "" : "s"}`;
+}
+
+/** Splits a story sentence at its {fix} and {pr} slots, so the page can put a title and a link in them. */
+export function storyParts(text, fixTitle) {
+  return text
+    .replace("{fix}", fixTitle ?? "a problem")
+    .split(/(\{pr\})/)
+    .filter((part) => part !== "")
+    .map((part) => (part === "{pr}" ? { pr: true } : { text: part }));
+}
+
+export function prLabel(url) {
+  const number = /\/pull\/(\d+)/.exec(url ?? "")?.[1];
+  return number ? `pull request #${number}` : "a pull request";
+}
+
+export function problemMeta(problem, showState) {
+  const parts = [IMPACT_LABELS[problem.impact] ?? problem.impact, ...problem.kinds.map((kind) => KIND_LABELS[kind] ?? kind)];
+  parts.push(`${problem.elementCount} element${problem.elementCount === 1 ? "" : "s"} on ${problem.pageCount} page${problem.pageCount === 1 ? "" : "s"}`);
+  const state = showState ? cardStateLabel(problem.state) : null;
+  if (state) parts.push(state);
+  return parts.join(" · ");
+}
+
+/** Keeps the start and the file name of a long path and drops the middle folders. */
+export function shortPath(path, max = 44) {
+  if (path.length <= max) return path;
+  const parts = path.split("/");
+  const file = parts.at(-1);
+  if (parts.length < 3 || file.length + parts[0].length + 5 > max) return `…${path.slice(-(max - 1))}`;
+  return `${parts[0]}/…/${file}`;
+}
+
+export function minuteOf(iso) {
+  return Math.floor(Date.parse(iso) / 60_000);
 }
 
 export function formatDuration(ms) {

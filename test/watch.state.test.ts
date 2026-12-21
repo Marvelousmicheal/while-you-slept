@@ -5,10 +5,10 @@ import type { Ledger } from "../src/ledger/schema.js";
 import { newLedger } from "../src/ledger/store.js";
 import { alreadyProposedReason, emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
 import { runPaths } from "../src/run/runDir.js";
-import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText, timelineMarker } from "../src/watch/logEntries.js";
+import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText, storyOf, timelineMarker } from "../src/watch/logEntries.js";
 import { ruleTitle } from "../src/watch/ruleTitles.js";
 import { RunReader } from "../src/watch/reader.js";
-import { average, buildTimeline, buildView, parseLedgerText, runStatus, targetSteps } from "../src/watch/view.js";
+import { average, buildTimeline, buildView, parseLedgerText, resumeLabel, runStatus, targetSteps } from "../src/watch/view.js";
 import { candidate, page, tempDir } from "./helpers.js";
 
 const NOW = "2026-12-17T22:00:00.000Z";
@@ -55,6 +55,8 @@ describe("log lines", () => {
       message: "1/3 /",
       highlight: null,
       bookkeeping: false,
+      branch: null,
+      story: { text: "Audited 1 page", kind: "pages", url: null },
     });
     expect(parseLogLine(logLine("run.resumed"))?.highlight).toBe("resume");
     expect(parseLogLine(logLine("omega.resume"))?.highlight).toBe("resume");
@@ -69,6 +71,46 @@ describe("log lines", () => {
     for (const event of ["run.started", "audit.done", "tirion.start", "gate.checked", "run.waiting", "run.resumed", "omega.resume", "omega.step.failed"]) {
       expect(bookkeeping(event, "text"), event).toBe(false);
     }
+  });
+
+  it("tells the night as one plain sentence per event that matters", () => {
+    const say = (event: string, message = "", extra: Record<string, unknown> = {}) => parseLogLine(logLine(event, { message, ...extra }))?.story;
+    const branch = "night-shift/site/robots-dac799";
+    expect(say("run.started", "run 2026-12-21: confs.tech, thesvg")?.text).toBe("Started work on confs.tech, thesvg");
+    expect(say("scout.done", "10 pages to audit")?.text).toBe("Found 10 pages to audit");
+    expect(say("audit.done", "2 a11y and 3 SEO issues")?.text).toBe("Audit finished: 2 accessibility and 3 SEO issues");
+    expect(say("tirion.start", `${branch}: 1 issues, attempt 1`, { branch })?.text).toBe("Tirion started fixing {fix}");
+    expect(say("tirion.start", `${branch}: 1 issues, attempt 2`, { branch })?.text).toBe("Tirion started fixing {fix}, attempt 2");
+    expect(say("tirion.finished", "succeeded in 15885 ms", { status: "succeeded" })?.text).toBe("Tirion finished {fix} in 16s");
+    expect(say("tirion.finished", "failed in 900 ms", { status: "failed" })).toMatchObject({ kind: "problem" });
+    expect(say("gate.checked", `${branch}: pass`, { pass: true })?.text).toBe("Build, tests and scope checks passed for {fix}");
+    expect(say("gate.checked", `${branch}: tests failed`, { pass: false })).toEqual({ text: "Checks failed for {fix}: tests failed", kind: "problem", url: null });
+    expect(say("gate.pr_opened", "https://github.com/o/r/pull/3", { branch })).toEqual({ text: "Opened {pr} for {fix}", kind: "plain", url: "https://github.com/o/r/pull/3" });
+    expect(say("run.resumed", "resumed at issue 1 of 5, step: verifying (site: audited), round 1")).toEqual({
+      text: "Picked up where it stopped, while checking a fix",
+      kind: "resume",
+      url: null,
+    });
+    expect(say("run.waiting", "waiting for the usage limit to reset at 05:10")?.kind).toBe("pause");
+    expect(parseLogLine(logLine("fixer.pr_exists", { message: `${branch}: https://github.com/o/r/pull/1 is open` }))?.branch).toBe(branch);
+  });
+
+  it("keeps the crew's plumbing out of the story, but never an error", () => {
+    for (const event of ["run.programs", "run.keep_awake", "run.lock_taken_over", "round.start", "turn.start", "server.started", "omega.resume", "omega.handoff", "gate.done"]) {
+      expect(storyOf(event, "pid 9958 /Users/me/bin/tirion", "info"), event).toBeNull();
+    }
+    expect(storyOf("omega.step.failed", "fixer: boom", "error")).toEqual({ text: "fixer: boom", kind: "problem", url: null });
+    const night: [string, string][] = [
+      ["run.resumed", "resumed at issue 1 of 5, step: fixing (site: audited), round 1, site turn 1"],
+      ["audit.done", "2 a11y and 3 SEO issues"],
+      ["tirion.start", "night-shift/site/robots-dac799: 1 issues, attempt 1"],
+      ["tirion.finished", "succeeded in 15885 ms"],
+      ["gate.checked", "night-shift/site/robots-dac799: pass"],
+      ["report.written", "runs/2026-12-21/morning-report.md (1 passed checks, PR held)"],
+      ["run.finished", "report: runs/2026-12-21/morning-report.md"],
+    ];
+    const sentences = night.map(([event, message]) => storyOf(event, message, "info")?.text ?? "");
+    for (const sentence of sentences) expect(sentence).not.toMatch(/omega\.|night-shift\/|runs\/|\bms\b/);
   });
 
   it("skips torn, foreign and blank lines and shortens long messages", () => {
@@ -140,7 +182,7 @@ describe("dashboard view", () => {
     expect(view.problems).toEqual([
       {
         id: "site src/App.js", target: "site", kinds: ["a11y", "seo"], rules: ["color-contrast", "seo-title"], title: "Low colour contrast",
-        impact: "serious", state: "found", elementCount: 4, pageCount: 4, sourceFile: "src/App.js", prUrl: null,
+        impact: "serious", state: "found", elementCount: 4, pageCount: 4, sourceFile: "src/App.js", prUrl: null, branch: null,
       },
     ]);
   });
@@ -231,23 +273,43 @@ describe("dashboard view", () => {
     const ledger = sampleLedger();
     ledger.targets.site!.startedAt = "2026-12-17T22:00:01.000Z";
     ledger.resumes.push({ at: "2026-12-17T23:00:00.000Z", message: "resumed at issue 1 of 2" });
-    const logMarkers = ["scout.done", "omega.handoff"].map((event) => timelineMarker(parseLogLine(logLine(event, { message: "scout finished" }))!)!);
-    const handoff = { ...logMarkers[1]!, at: "2026-12-17T22:30:00.000Z" };
+    const logMarkers = ["scout.done", "gate.pr_opened"].map((event) => timelineMarker(parseLogLine(logLine(event, { message: "x" }))!)!);
+    const opened = { ...logMarkers[1]!, at: "2026-12-17T22:30:00.000Z" };
     const tooEarly = { ...logMarkers[0]!, at: "2026-12-17T21:00:00.000Z" };
-    expect(buildTimeline(ledger, [logMarkers[0]!, handoff, tooEarly]).map((m) => [m.kind, m.target, m.label])).toEqual([
+    expect(buildTimeline(ledger, [logMarkers[0]!, opened, tooEarly]).map((m) => [m.kind, m.target, m.label])).toEqual([
       ["stage", "site", "Scouted"],
       ["stage", "site", "Started"],
-      ["handoff", "site", "Handoff: scout finished"],
-      ["resume", null, "Resumed: resumed at issue 1 of 2"],
+      ["stage", "site", "PR opened"],
+      ["resume", null, "Resumed after a restart"],
     ]);
     expect(buildTimeline(undefined, logMarkers)).toEqual([]);
   });
 
-  it("turns only stage events and role handoffs into timeline markers", () => {
+  it("puts progress and pauses on the timeline, but not Omega's handoffs", () => {
     const marker = (event: string, message: string) => timelineMarker(parseLogLine(logLine(event, { message }))!);
     expect(marker("audit.done", "2 a11y")?.label).toBe("Audited");
-    expect(marker("omega.handoff", "input finished")).toBeUndefined();
+    expect(marker("run.waiting", "waiting")).toMatchObject({ kind: "pause", label: "Paused for the usage limit" });
+    expect(marker("omega.handoff", "scout finished")).toBeUndefined();
     expect(marker("page.audited", "1/3")).toBeUndefined();
+  });
+
+  it("marks a wait once, however many heartbeats it logs", () => {
+    const ledger = sampleLedger();
+    const pause = (minute: number) => ({ at: `2026-12-17T22:${String(minute).padStart(2, "0")}:00.000Z`, kind: "pause" as const, target: null, label: "Paused" });
+    const resumed = { at: "2026-12-17T22:35:00.000Z", kind: "stage" as const, target: "site", label: "Audited" };
+    expect(buildTimeline(ledger, [pause(10), pause(20), pause(30), resumed, pause(40)]).map((m) => [m.kind, m.at.slice(14, 16)])).toEqual([
+      ["pause", "10"],
+      ["stage", "35"],
+      ["pause", "40"],
+    ]);
+  });
+
+  it("labels resumes with the step they picked up in", () => {
+    expect(resumeLabel("resumed at issue 1 of 5, step: auditing (site: 2 of 10 pages audited), round 1, site turn 1")).toBe(
+      "Resumed during the audit, 2 of 10 pages",
+    );
+    expect(resumeLabel("resumed at issue 1 of 5, step: verifying (site: audited), round 1")).toBe("Resumed during the checks");
+    expect(resumeLabel("resumed at issue 1 of 2")).toBe("Resumed after a restart");
   });
 
   it("averages only known scores", () => {

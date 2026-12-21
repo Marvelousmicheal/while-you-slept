@@ -37,7 +37,7 @@ describe("report times", () => {
     const { intro, resumes, rest } = reportParts("2026-12-21", REPORT, ZONE);
     expect(intro).toBe("# Morning report: Monday, December 21, 2026\n\n- Started: 3:44 AM\n- Duration: 1m 33s\n- Resumes: 2");
     expect(resumes).toEqual([
-      { time: "3:44 AM", place: "Issue 1 of 1, step: auditing (site: 0 of 10 pages audited)" },
+      { time: "3:44 AM", place: "During the audit, 0 of 10 pages" },
       { time: "12:05 PM", place: "Something <else>" },
     ]);
     expect(rest).toBe("\n## site\n\n- a list item");

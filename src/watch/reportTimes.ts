@@ -1,4 +1,5 @@
 import { inlineTokens } from "./inlineTokens.js";
+import { resumeLabel } from "./view.js";
 
 const ISO_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 const RESUME_COUNT = /^- Resumes: \d/;
@@ -40,7 +41,7 @@ export function withClockTimes(line: string, timeZone?: string): string {
 function resumeRow(line: string, timeZone?: string): ResumeRow | undefined {
   const [, iso, message] = RESUME_ITEM.exec(line) ?? [];
   if (!iso || !message) return undefined;
-  const place = message.replace(/^resumed at /, "");
+  const place = /step: \w+/.test(message) ? resumeLabel(message).replace(/^Resumed d/, "D") : message.replace(/^resumed at /, "");
   return { time: clockTime(iso, timeZone), place: place.charAt(0).toUpperCase() + place.slice(1) };
 }
 

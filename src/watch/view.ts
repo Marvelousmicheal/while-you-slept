@@ -67,6 +67,7 @@ export interface ProblemView {
   pageCount: number;
   sourceFile: string | null;
   prUrl: string | null;
+  branch: string | null;
 }
 
 export interface Summary {
@@ -207,6 +208,7 @@ function problemView({ target, key, state, issues }: Problem): ProblemView {
     pageCount: new Set(issues.flatMap((issue) => issue.pages)).size,
     sourceFile: worst?.sourceFile?.path ?? null,
     prUrl: issues.find((issue) => issue.prUrl)?.prUrl ?? null,
+    branch: issues.find((issue) => issue.branch)?.branch ?? null,
   };
 }
 
@@ -227,8 +229,18 @@ function summarize(targets: readonly TargetView[], issues: readonly Issue[], pro
   };
 }
 
+const RESUME_STEPS: Readonly<Record<string, string>> = { scouting: "scouting", auditing: "the audit", fixing: "a fix", verifying: "the checks" };
+
+/** "resumed at issue 1 of 5, step: auditing (site: 2 of 10 pages audited), ..." becomes "Resumed during the audit, 2 of 10 pages". */
+export function resumeLabel(message: string): string {
+  const step = RESUME_STEPS[/step: (\w+)/.exec(message)?.[1] ?? ""];
+  const pages = /(\d+ of \d+) pages audited/.exec(message)?.[1];
+  if (!step) return "Resumed after a restart";
+  return step === "the audit" && pages ? `Resumed during the audit, ${pages} pages` : `Resumed during ${step}`;
+}
+
 function ledgerMarkers(ledger: Ledger): TimelineMarker[] {
-  const markers: TimelineMarker[] = ledger.resumes.map((r) => ({ at: r.at, kind: "resume", target: null, label: `Resumed: ${r.message}` }));
+  const markers: TimelineMarker[] = ledger.resumes.map((r) => ({ at: r.at, kind: "resume", target: null, label: resumeLabel(r.message) }));
   for (const record of Object.values(ledger.targets)) {
     if (record.startedAt) markers.push({ at: record.startedAt, kind: "stage", target: record.name, label: "Started" });
     if (record.finishedAt) markers.push({ at: record.finishedAt, kind: "stage", target: record.name, label: "Done" });
@@ -238,9 +250,11 @@ function ledgerMarkers(ledger: Ledger): TimelineMarker[] {
 
 export function buildTimeline(ledger: Ledger | undefined, logMarkers: readonly TimelineMarker[]): TimelineMarker[] {
   if (!ledger) return [];
-  return [...ledgerMarkers(ledger), ...logMarkers]
+  const sorted = [...ledgerMarkers(ledger), ...logMarkers]
     .filter((m) => m.at >= ledger.startedAt)
     .sort((a, b) => a.at.localeCompare(b.at));
+  // A wait logs a heartbeat every few minutes; only its first one marks the pause.
+  return sorted.filter((m, i) => m.kind !== "pause" || sorted[i - 1]?.kind !== "pause");
 }
 
 export function buildView(runId: string, ledger: Ledger | undefined, files: RunFiles, activity: Activity): DashboardView {

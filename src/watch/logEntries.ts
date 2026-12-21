@@ -1,5 +1,15 @@
 export type LogHighlight = "resume" | "handoff" | null;
 
+/** `pages` and `pause` rows repeat, so the dashboard folds a run of them into one row. */
+export type StoryKind = "plain" | "pages" | "resume" | "pause" | "problem";
+
+/** `{fix}` stands for the problem a fix branch works on and `{pr}` for a link to `url`; the page fills both in. */
+export interface Story {
+  text: string;
+  kind: StoryKind;
+  url: string | null;
+}
+
 export interface LogEntry {
   ts: string;
   level: string;
@@ -9,11 +19,13 @@ export interface LogEntry {
   message: string;
   highlight: LogHighlight;
   bookkeeping: boolean;
+  branch: string | null;
+  story: Story | null;
 }
 
 export interface TimelineMarker {
   at: string;
-  kind: "stage" | "resume" | "handoff";
+  kind: "stage" | "resume" | "pause";
   target: string | null;
   label: string;
 }
@@ -22,7 +34,8 @@ export interface TimelineMarker {
 const STAGE_EVENTS: Readonly<Record<string, string>> = {
   "scout.done": "Scouted",
   "audit.done": "Audited",
-  "target.failed": "Failed",
+  "gate.pr_opened": "PR opened",
+  "target.failed": "Gave up",
 };
 /** Omega's own input and output nodes are not role handoffs. */
 const NOT_HANDOFFS = new Set(["", "input finished", "output finished"]);
@@ -33,6 +46,13 @@ export const MAX_MESSAGE_LENGTH = 400;
 
 const RESUME_EVENTS = new Set(["run.resumed", "omega.resume"]);
 const NEWLINE = 0x0a;
+const BRANCH_PREFIX = /^(night-shift\/\S+?):\s*/;
+const STEP_WORDS: Readonly<Record<string, string>> = {
+  scouting: "scouting",
+  auditing: "auditing",
+  fixing: "fixing",
+  verifying: "checking a fix",
+};
 
 export function highlightOf(event: string): LogHighlight {
   if (RESUME_EVENTS.has(event)) return "resume";
@@ -52,6 +72,84 @@ function shorten(message: string): string {
   return message.length > MAX_MESSAGE_LENGTH ? `${message.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : message;
 }
 
+function seconds(ms: number): string {
+  const total = Math.max(1, Math.round(ms / 1000));
+  return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, "0")}s`;
+}
+
+function afterBranch(message: string): string {
+  return message.replace(BRANCH_PREFIX, "");
+}
+
+const story = (text: string, kind: StoryKind = "plain", url: string | null = null): Story => ({ text, kind, url });
+
+function resumeStory(message: string): Story {
+  const step = STEP_WORDS[/step: (\w+)/.exec(message)?.[1] ?? ""];
+  return story(step ? `Picked up where it stopped, while ${step}` : "Picked up where it stopped", "resume");
+}
+
+function tirionStory(message: string, fields: Record<string, unknown>): Story {
+  const status = text(fields.status) ?? /^(\w+)/.exec(message)?.[1] ?? "";
+  const ms = Number(/in (\d+) ms/.exec(message)?.[1]);
+  if (status !== "succeeded") return story(`Tirion's attempt on {fix} ${status || "failed"}`, "problem");
+  return story(Number.isFinite(ms) ? `Tirion finished {fix} in ${seconds(ms)}` : "Tirion finished {fix}");
+}
+
+function gateStory(message: string, fields: Record<string, unknown>): Story {
+  const result = afterBranch(message);
+  const pass = typeof fields.pass === "boolean" ? fields.pass : result === "pass";
+  return pass ? story("Build, tests and scope checks passed for {fix}") : story(`Checks failed for {fix}: ${result}`, "problem");
+}
+
+type StoryRule = (message: string, fields: Record<string, unknown>) => Story | null;
+
+const STORIES: Readonly<Record<string, StoryRule>> = {
+  "run.started": (m) => story(`Started work on ${m.split(": ").slice(1).join(": ") || "the targets"}`),
+  "run.resumed": (m) => resumeStory(m),
+  "scout.done": (m) => story(`Found ${m}`),
+  "site.checked": () => story("Checked robots.txt and sitemap.xml"),
+  "page.audited": () => story("Audited 1 page", "pages"),
+  "page.failed": (_m, f) => story(`Could not audit ${text(f.page) ?? "a page"}`, "problem"),
+  "audit.done": (m) => story(`Audit finished: ${m.replace(/\ba11y\b/, "accessibility")}`),
+  "fixer.existing_fix": () => story("Found an earlier fix for {fix}, checking it again"),
+  "fixer.pr_exists": (m) => story("{fix} already has {pr} waiting for review", "plain", urlIn(m)),
+  "fixer.pr_closed": (m) => story("{pr} for {fix} was closed without merging", "plain", urlIn(m)),
+  "fixer.pr_merged": (m) => story("{pr} was merged but {fix} is still there, fixing it again", "plain", urlIn(m)),
+  "fixer.usage_limit": () => story("Hit the usage limit", "pause"),
+  "tirion.start": (m) => {
+    const attempt = Number(/attempt (\d+)/.exec(m)?.[1]);
+    return story(attempt > 1 ? `Tirion started fixing {fix}, attempt ${attempt}` : "Tirion started fixing {fix}");
+  },
+  "tirion.finished": tirionStory,
+  "fixer.attempt_failed": () => story("The attempt on {fix} failed", "problem"),
+  "gate.checked": gateStory,
+  "gate.back_to_fixer": (m) => story(`Sent {fix} back to Tirion: ${afterBranch(m)}`, "problem"),
+  "gate.pr_opened": (m) => story("Opened {pr} for {fix}", "plain", urlIn(m)),
+  "gate.pr_exists": (m) => story("{fix} already has {pr}", "plain", urlIn(m)),
+  "gate.sonar": (m) => story(`SonarQube quality gate: ${m.split(":")[0] ?? m}`),
+  "run.waiting": () => story("Paused until the usage limit resets", "pause"),
+  "run.wait_over": () => story("The usage limit reset, carrying on"),
+  "run.time_up": () => story("Out of time, starting no new work"),
+  "run.interrupted": () => story("The crew was stopped", "problem"),
+  "round.stalled": () => story("Nothing left it can fix, stopping"),
+  "target.failed": () => story("Gave up on this site for tonight", "problem"),
+  "target.low_disk": () => story("Low on disk space, skipping this site", "problem"),
+  "report.written": () => story("Wrote the morning report"),
+  "run.finished": () => story("Finished for the night"),
+  "night.commit": () => story("Committed the run log"),
+};
+
+function urlIn(message: string): string | null {
+  return /https?:\/\/\S+/.exec(message)?.[0] ?? null;
+}
+
+/** One plain sentence for the events that tell the night's story; null for the crew's plumbing. Errors always get one. */
+export function storyOf(event: string, message: string, level: string, fields: Record<string, unknown> = {}): Story | null {
+  const rule = STORIES[event];
+  if (rule) return rule(message, fields);
+  return level === "error" ? story(message || event, "problem") : null;
+}
+
 function parseJsonObject(line: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(line);
@@ -67,23 +165,26 @@ export function parseLogLine(line: string): LogEntry | undefined {
   const event = text(record?.event);
   if (!record || !ts || !event) return undefined;
   const message = shorten(text(record.message) ?? "");
+  const level = text(record.level) ?? "info";
   return {
     ts,
-    level: text(record.level) ?? "info",
+    level,
     agent: text(record.agent) ?? "crew",
     target: text(record.target),
     event,
     message,
     highlight: highlightOf(event),
     bookkeeping: isBookkeeping(event, message),
+    branch: text(record.branch) ?? BRANCH_PREFIX.exec(message)?.[1] ?? null,
+    story: storyOf(event, message, level, record),
   };
 }
 
 export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
   const stage = STAGE_EVENTS[entry.event];
   if (stage) return { at: entry.ts, kind: "stage", target: entry.target, label: stage };
-  if (entry.highlight !== "handoff" || entry.bookkeeping) return undefined;
-  return { at: entry.ts, kind: "handoff", target: entry.target, label: `Handoff: ${entry.message}` };
+  if (entry.event === "run.waiting") return { at: entry.ts, kind: "pause", target: null, label: "Paused for the usage limit" };
+  return undefined;
 }
 
 export function parseLogText(chunk: string): LogEntry[] {
