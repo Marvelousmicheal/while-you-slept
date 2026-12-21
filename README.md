@@ -46,6 +46,16 @@ pnpm crew night --until 07:00
 
 This runs all enabled sites, waits out usage limits, starts no turn after the given time, and ends with a local commit of the run's ledger, log and reports (`Night Shift run <date>`). It never pushes. If the commit fails, the log says why and the files stay for you.
 
+When the work runs out early, the crew keeps watch until the end time (so does `crew run` with `--until` or `--hours`):
+
+- every 30 minutes it checks the pull requests in the ledger. If one was closed without merging, or merged while the problem is still there, its issue goes back into the normal flow;
+- every 2 hours it fetches each fork's `main`. If it moved, the crew fast-forwards the local `main`, rebuilds and audits that site again;
+- it uses no Tirion unless a check finds real work, and logs `patrol.waiting` at most every 10 minutes.
+
+The next checks are saved in the ledger, so a crew that is killed and restarted goes on with the same watch. The morning report has a "Kept watch" line with what the checks found.
+
+A run lives in `runs/<date>/`. A new run on a date that already has a finished run or a plug test gets `runs/<date>-2/`, then `-3`. An unfinished run is resumed, except in a folder with a `plug-test.md`.
+
 Every run, also with `crew run`:
 
 - looks up `git`, `gh`, `ps`, `tirion` and the sites' own commands on `PATH` once, at the start, logs their absolute paths (`run.programs`) and starts them from there;
@@ -87,7 +97,7 @@ When Tirion reports a usage limit, the group goes back to `assigned` without usi
 
 - **By default** the crew fixes nothing more in this run, finishes the round so every site is audited, and writes the report. The next `pnpm crew run` picks the group up again.
 - **With `--wait-for-reset`** (or `waitForReset: true` in `crew.config.ts`) it writes the report, sleeps until two minutes after the reset, then carries on with the next turn. It logs `run.waiting` every 10 minutes, and the dashboard shows "Waiting for the usage limit to reset at 14:00". If it is killed while waiting, running the same command again goes back to waiting.
-- **`--until <HH:MM>` or `--hours <n>`** sets the run's end: the running turn finishes, but no new one starts. `--hours` counts from each start, so prefer `--until` if you may restart. If the limit would reset too late for the run's end, or Tirion printed no reset time, the crew does as it does by default.
+- **`--until <HH:MM>` or `--hours <n>`** sets the run's end: the running turn finishes, but no new one starts. If the work runs out before that, the crew [keeps watch](#a-whole-night). `--hours` counts from each start, so prefer `--until` if you may restart. If the limit would reset too late for the run's end, or Tirion printed no reset time, the crew does as it does by default.
 
 ## What the numbers mean
 
