@@ -52,7 +52,6 @@ export class LedgerStore {
     return structuredClone(this.current);
   }
 
-  /** Resolves once the change is on disk. */
   update(change: (draft: Ledger) => void): Promise<Ledger> {
     const run = async (): Promise<Ledger> => {
       const draft = structuredClone(this.current);

@@ -59,7 +59,6 @@ function sendFile(res: ServerResponse, path: string, type: string): void {
   stream.once("error", () => (res.headersSent ? res.destroy() : notFound(res)));
 }
 
-/** The real path of `path` when it (after following symlinks) still lies inside `root`. */
 async function realPathInside(root: string, path: string): Promise<string | undefined> {
   try {
     const [realRoot, realFile] = await Promise.all([realpath(root), realpath(path)]);
@@ -105,7 +104,6 @@ async function route(req: IncomingMessage, res: ServerResponse, deps: WatchServe
   notFound(res);
 }
 
-/** Only reads the run folder, through `deps.reader` and read-only streams. */
 export function createWatchServer(deps: WatchServerDeps): Server {
   const assets = loadAssets(deps.assetsDir ?? ASSETS_DIR);
   return createServer((req, res) => {

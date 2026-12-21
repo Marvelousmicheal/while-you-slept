@@ -18,7 +18,6 @@ const RENDERED = `<html lang="en"><head><title>JavaScript | Confs.tech</title>
 <meta name="description" content="JavaScript conferences"><link rel="canonical" href="https://confs.tech/javascript">
 </head><body><div id="root"><h1>JavaScript</h1></div></body></html>`;
 
-/** A stand-in for Chromium: the page "renders" to RENDERED, while fetch returns the raw HTML. */
 function fakeBrowser(): Browser {
   const tab = {
     goto: () => Promise.resolve({ ok: () => true, status: () => 200 }),

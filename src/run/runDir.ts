@@ -41,10 +41,7 @@ export function listRunIds(runsDir: string): string[] {
     .reverse();
 }
 
-/**
- * Picks tonight's run folder: today's if it exists, else the newest run that has not ended
- * (a run that crossed midnight), else a new folder for today.
- */
+/** The newest unfinished run is reused because a run can cross midnight. */
 export function chooseRunId(runsDir: string, isUnfinished: (runId: string) => boolean, now: Date = new Date()): string {
   const today = localDate(now);
   const runs = listRunIds(runsDir);

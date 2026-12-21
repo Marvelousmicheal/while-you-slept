@@ -31,7 +31,6 @@ export function fixerCommand(fixer: Pick<FixerConfig, "providerProfile" | "model
 
 const PLAIN_ARGUMENT = /^[A-Za-z0-9@._:/=+-]+$/;
 
-/** Why the command must not launch, or undefined when every argument is plain enough for the sandbox's allowlist guard. */
 export function unsafeArgumentReason(command: FixerCommand): string | undefined {
   const unsafe = command.args.find((arg) => !PLAIN_ARGUMENT.test(arg));
   if (unsafe === undefined) return undefined;
@@ -40,7 +39,6 @@ export function unsafeArgumentReason(command: FixerCommand): string | undefined 
 
 const LAUNCH_REFUSAL = [/Sandbox command is not in commandAllowlist/, /\bspawn \S+ ENOENT\b/, /command not found/i];
 
-/** The subagent never started (the sandbox refused the command or it was not found), so no fix was tried. */
 export function isLaunchRefusal(outcome: Pick<SubagentOutcome, "status" | "output">): boolean {
   return outcome.status === "failed" && LAUNCH_REFUSAL.some((pattern) => pattern.test(outcome.output));
 }

@@ -648,7 +648,6 @@ h1 {
   text-align: center;
 }
 
-/* The connector runs from this step's icon to the previous one. */
 .step + .step::before {
   content: "";
   position: absolute;

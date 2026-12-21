@@ -63,7 +63,6 @@ interface Setup {
   builds: () => number;
   group: IssueGroup;
   refixes: string[];
-  /** The branch checked out each time the build was invalidated. */
   invalidations: string[];
 }
 
@@ -248,7 +247,6 @@ describe("runGatekeeper", () => {
 
 const OUT_OF_SCOPE = "40\t2\tscripts/build.js\n3\t1\tsrc/App.js\n";
 
-/** A Fixer stand-in that uses an attempt, as the real one does, then lets `change` edit the repo. */
 function refixWith(s: Setup, change: () => void): GatekeeperDeps["refix"] {
   return async (group, reason) => {
     s.refixes.push(reason);

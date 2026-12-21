@@ -24,7 +24,6 @@ export function loadConfig(): CrewConfig {
   return parseConfig(rawConfig, process.env);
 }
 
-/** A target named on the command line runs even when it is disabled. */
 export function selectTargets(config: CrewConfig, name?: string): TargetConfig[] {
   if (name === undefined) return config.targets.filter((t) => t.enabled);
   const target = config.targets.find((t) => t.name === name);

@@ -5,11 +5,9 @@ export interface CheckOutcome {
 
 export interface GateInput {
   targeted: readonly string[];
-  /** Every issue id the ledger already knew on the affected pages, fixed or not. */
   known: readonly string[];
   found: readonly string[];
   build: CheckOutcome;
-  /** Null when the target has no test script. */
   tests: CheckOutcome | null;
   auditErrors: readonly string[];
 }

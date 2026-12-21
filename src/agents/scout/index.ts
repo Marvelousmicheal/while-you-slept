@@ -21,7 +21,6 @@ export interface ScoutHandoff {
   baseUrl: string;
   pageCount: number;
   sources: Record<PageRecord["source"], number>;
-  /** True when this call found the work already done in the ledger and repeated nothing. */
   skipped: boolean;
 }
 
@@ -59,10 +58,7 @@ function repoOf(deps: ScoutDeps): Git {
   return { run: deps.run, cwd: deps.target.folder };
 }
 
-/**
- * Never discards changes: a dirty tree stops the target instead of being reset. Only the generated
- * paths a build killed mid-way may have left changed are restored first.
- */
+/** Never discards changes: a dirty tree stops the target; only generated paths, which a killed build may leave changed, are restored. */
 async function ensureOnCleanMain(deps: ScoutDeps): Promise<void> {
   const repo = repoOf(deps);
   await restoreGenerated(repo, deps.target, deps.log);
@@ -75,7 +71,6 @@ async function ensureOnCleanMain(deps: ScoutDeps): Promise<void> {
   await checkout(repo, BASE_BRANCH);
 }
 
-/** Returns true when it built, so a site already serving the old output can be restarted. */
 export async function ensureBuilt(deps: ScoutDeps): Promise<boolean> {
   const { target, config } = deps;
   const repo = repoOf(deps);
@@ -139,10 +134,7 @@ function handoff(deps: ScoutDeps, baseUrl: string, skipped: boolean): ScoutHando
   return { role: "scout", target: deps.target.name, baseUrl, pageCount: pages.length, sources, skipped };
 }
 
-/**
- * Safe to repeat: a target the ledger shows as scouted is not crawled again. Until its baseline audit
- * is done, a resume still checks the build is fresh, since the audit must see `main`.
- */
+/** Safe to repeat: a scouted target is not crawled again; its build is still checked until the baseline audit, which must see `main`. */
 export async function runScout(deps: ScoutDeps): Promise<ScoutHandoff> {
   const { target, ledger, log } = deps;
   const record = ledger.snapshot().targets[target.name];

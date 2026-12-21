@@ -46,7 +46,6 @@ async function setup(tirion: (repo: FakeRepo) => SubagentOutcome = () => unchang
 
 type Setup = Awaited<ReturnType<typeof setup>>;
 
-/** Each check still finds the targeted issue until `passesAt`. */
 function gatekeeper(s: Setup, passesAt = Infinity): GatekeeperDeps {
   let audits = 0;
   return {

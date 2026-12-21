@@ -45,10 +45,7 @@ async function walkBranches(deps: FixerDeps, group: IssueGroup): Promise<PrCheck
   return { kind: "resolved", state: "closed" };
 }
 
-/**
- * Checks the fork before any Tirion run, so a fix already waiting for review is never made again.
- * When `gh` fails the group is fixed on its usual branch, as before this check existed.
- */
+/** Checked before any Tirion run, so a fix already waiting for review is never made again. */
 export async function checkExistingPr(deps: FixerDeps, group: IssueGroup): Promise<PrCheck> {
   try {
     return await walkBranches(deps, group);

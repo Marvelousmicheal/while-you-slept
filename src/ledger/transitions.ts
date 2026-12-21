@@ -39,14 +39,12 @@ export function alreadyProposedReason(prUrl: string): string {
   return `${ALREADY_PROPOSED}${prUrl}, waiting for review`;
 }
 
-/** A PR an earlier run opened and nobody has merged yet; tonight's run made no new fix for it. */
 export function isAlreadyProposed(issue: Issue): boolean {
   return issue.state === "pr_opened" && (issue.reason?.startsWith(ALREADY_PROPOSED) ?? false);
 }
 
 export const HELD_REASON = "checks passed; PR not opened (--no-pr)";
 
-/** A group that passed every check but was kept local by `--no-pr`; a later run without it opens the PR. */
 export function isHeld(issue: Issue): boolean {
   return issue.state === "verifying" && issue.prUrl === null && issue.reason === HELD_REASON;
 }
@@ -78,10 +76,7 @@ export function transitionIssue(issue: Issue, to: IssueState, at: string, reason
   };
 }
 
-/**
- * An issue already in `to` keeps its state (except `fixing`, which counts a new attempt), so replaying
- * a step after a crash moves nothing twice.
- */
+/** An issue already in `to` keeps its state (except `fixing`, a new attempt), so a step replayed after a crash moves nothing twice. */
 export function moveIssues(
   draft: Ledger,
   ids: readonly string[],

@@ -7,7 +7,6 @@ export const FIXABLE_STATES: readonly IssueState[] = ["found", "assigned", "fixi
 
 export interface IssueGroup {
   key: string;
-  /** The guessed source file, or null when no file was guessed (then the group is one rule). */
   file: string | null;
   slug: string;
   branch: string;
@@ -56,7 +55,7 @@ export function groupAttempts(group: IssueGroup): number {
   return Math.max(0, ...group.issues.map((issue) => issue.attempts));
 }
 
-/** Attempts plus a fix found on the branch, which takes the place of a first attempt when deciding whether to try again. */
+/** A fix found on the branch takes the place of a first attempt. */
 export function fixesTried(group: IssueGroup): number {
   return groupAttempts(group) + (group.issues.some((issue) => issue.existingFix) ? 1 : 0);
 }

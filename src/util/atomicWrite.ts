@@ -5,10 +5,7 @@ export function tempPathFor(path: string): string {
   return join(dirname(path), `.${basename(path)}.tmp-${process.pid}`);
 }
 
-/**
- * Writes `data` so a crash leaves either the old file or the new one, never a torn one:
- * write a temp file, fsync it, rename it over the target, then fsync the directory.
- */
+/** The fsyncs and the rename mean a crash leaves either the old file or the new one, never a torn one. */
 export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
   const temp = tempPathFor(path);
   const handle = await open(temp, "w");

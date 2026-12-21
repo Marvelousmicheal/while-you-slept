@@ -16,11 +16,7 @@ import type { GatekeeperHandoff } from "../agents/gatekeeper/index.js";
 import type { ReporterHandoff } from "../agents/reporter/index.js";
 import type { ScoutHandoff } from "../agents/scout/index.js";
 
-/*
- * Each step checks the previous role's handoff before doing any work, so a role never runs on another
- * role's missing or wrong output. Each role also checks the ledger first, so a step Omega replays after
- * a crash repeats no finished work.
- */
+// Each role checks the ledger first, so a step Omega replays after a crash repeats no finished work.
 
 export const CREW_WORKFLOW_IDS: Readonly<Record<TurnWorkflow, string>> = {
   full: "while-you-slept.phase3",
@@ -165,10 +161,6 @@ function fixOnwards(auditorHandoff: string): WorkflowStep[] {
   ];
 }
 
-/**
- * A target's first turn scouts and audits; later turns go straight to the Fixer, given the audit the
- * ledger recorded as `input.handoff`.
- */
 export function crewWorkflow(kind: TurnWorkflow = "full"): AgentWorkflow {
   if (kind === "fix") {
     return defineWorkflow({

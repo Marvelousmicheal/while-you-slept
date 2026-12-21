@@ -10,10 +10,6 @@ async function commitsFromFork(deps: FixerDeps, repo: Git, branch: string): Prom
   return commits;
 }
 
-/**
- * The commits an earlier run left on the group's branch, or none when Tirion has to write the fix.
- * When the fork cannot be read the group is fixed as usual.
- */
 export async function existingFixCommits(deps: FixerDeps, branch: string): Promise<string[]> {
   const repo: Git = { run: deps.run, cwd: deps.target.folder };
   // Uncommitted changes are an attempt that was cut off, which Tirion still has to finish.

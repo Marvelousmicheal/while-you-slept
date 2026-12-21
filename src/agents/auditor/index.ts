@@ -18,7 +18,6 @@ export interface AuditorHandoff {
   role: "auditor";
   target: string;
   pagesTotal: number;
-  /** Pages audited by this call; pages audited before a restart are not repeated. */
   pagesAuditedNow: number;
   pagesFailed: number;
   issues: { a11y: number; seo: number };
@@ -164,7 +163,6 @@ async function recordDuplicateTitles(deps: AuditorDeps): Promise<void> {
   });
 }
 
-/** With no pages audited now and `skipped` set, this is the recorded audit a later turn hands to the Fixer. */
 export function auditorHandoff(snap: Ledger, target: string, pagesAuditedNow = 0, newIssues = 0, skipped = true): AuditorHandoff {
   const pages = snap.targets[target]?.pages ?? [];
   return { role: "auditor", target, pagesTotal: pages.length, pagesAuditedNow, pagesFailed: pages.filter((p) => p.error).length, issues: countIssues(snap, target), newIssues, skipped };

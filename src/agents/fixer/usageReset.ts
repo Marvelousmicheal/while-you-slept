@@ -17,7 +17,7 @@ function relativeReset(output: string, now: Date): Date | null {
   return new Date(now.getTime() + minutes * 60_000);
 }
 
-/** When the limit resets, as an ISO time. Tirion prints the absolute time in local time. */
+/** Tirion prints the absolute time in local time. */
 export function parseResetTime(output: string, now: Date): string | null {
   return (absoluteReset(output) ?? relativeReset(output, now))?.toISOString() ?? null;
 }

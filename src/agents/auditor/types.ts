@@ -7,7 +7,6 @@ export interface Finding {
   selector: string;
   snippet: string;
   helpUrl: string | null;
-  /** Set on SEO findings only. */
   source?: HtmlSource;
 }
 

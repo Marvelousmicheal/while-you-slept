@@ -24,7 +24,6 @@ function addGroups(draft: Parameters<Parameters<LedgerStore["update"]>[0]>[0], t
   for (let i = 0; i < count; i += 1) upsertIssue(draft, candidate({ target, rule: `rule-${i}`, selector: `#${target}-${i}` }), AT);
 }
 
-/** A stand-in turn: a full turn audits and finds `groupsPerTarget` groups, then the Fixer "fixes" up to its budget. */
 async function fakeTurn(ledger: LedgerStore, turn: Turn, groupsPerTarget: number): Promise<TurnOutcome> {
   if (turn.workflow === "full") {
     await ledger.update((draft) => {

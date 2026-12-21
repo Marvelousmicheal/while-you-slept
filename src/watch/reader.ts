@@ -8,7 +8,6 @@ import { buildView, parseLedgerText, type DashboardView, type RunFiles } from ".
 
 /** The most log bytes read in one pass, so a huge backlog is read in steps. */
 const MAX_LOG_READ = 4 * 1024 * 1024;
-/** Timeline markers kept from the whole log (the newest win). */
 const MAX_MARKERS = 500;
 
 async function statOf(path: string): Promise<{ size: number; mtimeMs: number } | undefined> {
@@ -39,7 +38,6 @@ async function listImages(dir: string): Promise<string[]> {
   }
 }
 
-/** Screenshot file names per target folder under `screenshotsDir`. */
 export async function listScreenshots(screenshotsDir: string): Promise<Record<string, string[]>> {
   let entries;
   try {
@@ -52,10 +50,7 @@ export async function listScreenshots(screenshotsDir: string): Promise<Record<st
   return Object.fromEntries(targets.map((name, i) => [name, lists[i] ?? []]));
 }
 
-/**
- * Reads one run folder without ever writing to it. Every read is a plain read-only open; a missing,
- * torn or invalid file leaves the last good state in place and is simply read again next time.
- */
+/** Never writes to the run folder; a missing, torn or invalid file keeps the last good state and is read again next time. */
 export class RunReader {
   private ledger: Ledger | undefined;
   private ledgerStamp = "";
@@ -63,7 +58,6 @@ export class RunReader {
   private files: RunFiles = { screenshots: {}, reportAvailable: false };
   private recentEntries: LogEntry[] = [];
   private markers: TimelineMarker[] = [];
-  /** When log.jsonl last changed, as an ISO time; null until it exists. */
   logUpdatedAt: string | null = null;
 
   constructor(
@@ -71,7 +65,6 @@ export class RunReader {
     private readonly keepEntries = 300,
   ) {}
 
-  /** Re-reads whatever changed and returns the log lines added since the last call. */
   async refresh(): Promise<LogEntry[]> {
     const [entries] = await Promise.all([this.readNewLogLines(), this.refreshLedger(), this.refreshFiles()]);
     this.recentEntries = [...this.recentEntries, ...entries].slice(-this.keepEntries);

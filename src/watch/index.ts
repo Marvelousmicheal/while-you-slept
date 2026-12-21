@@ -7,7 +7,6 @@ import { createWatchServer } from "./server.js";
 import { SseHub } from "./sse.js";
 import { POLL_MS, watchRun } from "./watcher.js";
 
-/** The dashboard only ever listens on the loopback interface. */
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 4200;
 const HEARTBEAT_MS = 25_000;
@@ -42,10 +41,7 @@ export function chooseWatchRun(runsDir: string, runId?: string): string {
   return runId;
 }
 
-/**
- * Re-reads the run and pushes what changed: the whole view when it differs from the last one sent,
- * and new log lines. Calls that arrive while a pass is waiting share it, so bursts of events coalesce.
- */
+/** Calls that arrive while a pass is waiting share it, so bursts of events coalesce. */
 export function createPublisher(reader: RunReader, hub: SseHub): () => Promise<void> {
   let lastState = "";
   let queued: Promise<void> = Promise.resolve();

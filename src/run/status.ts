@@ -27,7 +27,6 @@ export function scheduleLine(schedule: Schedule): string | null {
   return `Round ${schedule.round}: ${now}; turns taken: ${turns}`;
 }
 
-/** What `pnpm crew status` prints. */
 export function statusLines(ledger: Ledger): string[] {
   const lines = [`Run ${ledger.runId}: started ${ledger.startedAt}, ${ledger.endedAt ? `ended ${ledger.endedAt}` : "not finished"}, resumes ${ledger.resumes.length}`];
   const schedule = scheduleLine(ledger.schedule);

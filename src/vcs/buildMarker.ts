@@ -85,10 +85,7 @@ export async function writeMarker(repo: Git, source: TreeState, builtAt: string)
   await writeFileAtomic(markerPath(repo), `${JSON.stringify(marker)}\n`);
 }
 
-/**
- * The old marker is removed before building, so a build that fails or is killed half-way
- * leaves no marker vouching for its output. The source is read before the build may touch the tree.
- */
+/** The source is read and the old marker removed before building, since a build can touch the tree or die half-way. */
 export async function markedBuild<T>(repo: Git, build: () => Promise<T>, succeeded: (result: T) => boolean): Promise<T> {
   const source = await readTreeState(repo);
   await invalidateMarker(repo);

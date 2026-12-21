@@ -1,7 +1,6 @@
 const CLOCK_TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 const HOUR_MS = 60 * 60_000;
 
-/** The next time the local clock shows `value`, so `07:00` given in the evening means tomorrow morning. */
 export function nextClockTime(value: string, now: Date): Date {
   const match = CLOCK_TIME.exec(value);
   if (!match) throw new Error(`"${value}" is not a time: use HH:MM, from 00:00 to 23:59`);

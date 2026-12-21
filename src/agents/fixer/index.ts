@@ -21,9 +21,7 @@ export interface FixerHandoff {
   target: string;
   groupsReady: number;
   groupsFailed: number;
-  /** Groups left for a later run because of `--max-fixes`, a usage limit or a launch refusal. */
   groupsLeft: number;
-  /** Groups settled by a PR an earlier run opened (open or closed unmerged), with no Tirion run and no fix slot. */
   prsFound: number;
   usageLimited: boolean;
   skipped: boolean;
@@ -40,7 +38,6 @@ export interface FixerDeps {
   maxFixes?: number;
 }
 
-/** `usage_limit` and `launch_failed` mean no fix was tried: the group goes back to `assigned` without using an attempt. */
 export type DeferredOutcome = { kind: "usage_limit"; reason: string; resetsAt: string | null } | { kind: "launch_failed"; reason: string };
 export type FixOutcome = { kind: "ready" } | { kind: "failed"; reason: string } | DeferredOutcome;
 
@@ -132,7 +129,6 @@ async function putBack(deps: FixerDeps, group: IssueGroup, outcome: DeferredOutc
   await park(deps, group, outcome.kind === "usage_limit" ? "usage-limited attempt" : "unlaunched attempt");
 }
 
-/** Hands a fix left by an earlier run to the Gatekeeper; false when there is none and Tirion has to write it. */
 async function handOverExistingFix(deps: FixerDeps, group: IssueGroup): Promise<boolean> {
   const commits = await existingFixCommits(deps, group.branch);
   if (commits.length === 0) return false;
@@ -179,10 +175,7 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
   }
 }
 
-/**
- * A launch refusal tries no fix, so it does not count against `maxFixes` and the next group gets its place;
- * neither does a group settled by a PR already on the fork.
- */
+/** A launch refusal tries no fix, so it does not count against `maxFixes` and the next group gets its place. */
 export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
   const { target, log } = deps;
   const groups = groupIssues(deps.ledger.snapshot().issues, target.name);

@@ -23,7 +23,6 @@ export interface GatekeeperHandoff {
   groupsChecked: number;
   prsOpened: number;
   needsHuman: number;
-  /** Groups that passed but were kept local because of `--no-pr`. */
   held: number;
   usageLimited: boolean;
   skipped: boolean;
@@ -39,7 +38,6 @@ export interface GatekeeperChecks {
   rebuild(): Promise<CheckOutcome>;
   runTests(): Promise<CheckOutcome | null>;
   reaudit(pages: readonly string[], shotDir: string): Promise<ReauditResult>;
-  /** Marks the current build as not reusable, since it was made from a fix branch. */
   invalidateBuild(): Promise<void>;
 }
 
@@ -212,10 +210,7 @@ export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Prom
   }
 }
 
-/**
- * Runs in `finally` so even a crash mid-check never leaves a fix branch's build marked as fresh.
- * The marker goes before the checkout, which can fail on a dirty tree.
- */
+/** The marker goes in `finally`, before a checkout that can fail, so a fix branch's build is never left marked as fresh. */
 async function verifyGroupThenReset(deps: GatekeeperDeps, group: IssueGroup): Promise<GroupResult> {
   try {
     return await verifyGroup(deps, group);

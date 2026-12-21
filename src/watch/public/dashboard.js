@@ -37,7 +37,6 @@ const app = {
 
 const byId = (id) => document.getElementById(id);
 
-/** Creates an element; text always goes in as text, never as HTML. */
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
@@ -54,7 +53,7 @@ function hidden(text) {
   return el("span", { className: "visually-hidden", text });
 }
 
-/** A small stroked icon; always decorative, so the text next to it carries the meaning. */
+/** Always decorative, so the text next to it carries the meaning. */
 function icon(name) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
@@ -97,7 +96,6 @@ function timeOfDay(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-/** `14:00`, as Tirion prints it, with the weekday when it is not today. */
 function resetTime(iso) {
   const date = new Date(iso);
   const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -120,7 +118,6 @@ function runEnd(view) {
   return isFinished(view) ? Date.parse(view.finishedAt) : Date.now();
 }
 
-/** Moves a number to its new value, easing over half a second unless motion is reduced. */
 function setNumber(node, to) {
   const from = Number(node.dataset.value ?? 0);
   node.dataset.value = String(to);
@@ -377,7 +374,6 @@ function placeProblem(problem) {
   return moved ? problem.id : null;
 }
 
-/** FLIP: each card that changed column slides from where it was to where it is now. */
 function slideMoved(before, ids) {
   if (reducedMotion.matches) return;
   for (const id of ids) {

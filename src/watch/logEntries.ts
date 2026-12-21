@@ -84,10 +84,7 @@ export function parseLogText(chunk: string): LogEntry[] {
     .filter((entry): entry is LogEntry => entry !== undefined);
 }
 
-/**
- * Splits bytes read from the log at the last newline. Only complete lines are used, so a line the
- * crew is still writing (or a multi-byte character cut in half) is read again on the next pass.
- */
+/** Only complete lines are used, so a line still being written (or a character cut in half) is read again on the next pass. */
 export function completeLines(bytes: Uint8Array): { text: string; consumed: number } {
   const consumed = bytes.lastIndexOf(NEWLINE) + 1;
   return { text: Buffer.from(bytes.subarray(0, consumed)).toString("utf8"), consumed };

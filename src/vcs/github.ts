@@ -29,7 +29,6 @@ async function listPrs(gh: GitHub, branch: string): Promise<BranchPr[]> {
   return prListSchema.parse(JSON.parse(out || "[]")).map((pr) => ({ url: pr.url, number: pr.number, state: PR_STATES[pr.state] ?? "closed" }));
 }
 
-/** The branch's PR on the fork that matters most: an open one, else a merged one, else a closed one. */
 export async function branchPr(gh: GitHub, branch: string): Promise<BranchPr | null> {
   const prs = await listPrs(gh, branch);
   for (const state of ["open", "merged", "closed"] as const) {

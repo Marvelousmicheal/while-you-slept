@@ -10,7 +10,6 @@ interface FakePr {
 const ok = (stdout = ""): FileResult => ({ code: 0, stdout, stderr: "", timedOut: false });
 const fail = (stderr: string): FileResult => ({ code: 1, stdout: "", stderr, timedOut: false });
 
-/** An in-memory stand-in for `git` and `gh` in one target repo. Every call is recorded. */
 export class FakeRepo {
   readonly calls: string[][] = [];
   readonly heads = new Map<string, string>([["main", "sha0"]]);
@@ -20,16 +19,11 @@ export class FakeRepo {
   current = "main";
   dirty = "";
   stashes = 0;
-  /** When set, every `gh` call fails with this message, as without network or auth. */
   ghError = "";
-  /** When set, `git fetch` fails with this message. */
   fetchError = "";
   originUrl = "https://github.com/me/site.git";
-  /** What `git diff --numstat main...HEAD` prints. */
   numstat = "3\t1\tsrc/App.js\n";
-  /** Tracked files that differ from HEAD, as `git diff --name-only HEAD` prints them. */
   changed: string[] = [];
-  /** Paths passed to `git restore`, in order. */
   readonly restored: string[] = [];
   private shaCounter = 0;
 
@@ -38,7 +32,6 @@ export class FakeRepo {
     return Promise.resolve(command === "git" ? this.git([...args]) : this.gh([...args]));
   };
 
-  /** What Tirion would do: change a file in the working tree. */
   edit(): void {
     this.dirty = " M src/App.js";
   }
@@ -81,7 +74,6 @@ export class FakeRepo {
     return handlers[cmd ?? ""]?.() ?? fail(`fake git: unknown command ${args.join(" ")}`);
   }
 
-  /** For a `main..<ref>` range, one commit when the ref is not at main's sha. */
   private log(range: string): FileResult {
     const [base = "", ref] = range.split("..");
     if (ref === undefined) return ok(this.subjects.get(this.current) ?? "");

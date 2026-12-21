@@ -14,7 +14,6 @@ const at = (minutes: number): string => new Date(NOW + minutes * MINUTE).toISOSt
 class FakeClock implements Clock {
   time = NOW;
   longestSleep = 0;
-  /** Throws after this many sleeps, as a killed process would stop. */
   killAfter = Infinity;
   private sleeps = 0;
 

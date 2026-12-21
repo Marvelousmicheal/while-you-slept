@@ -9,7 +9,6 @@ export function escapeHtml(text: string): string {
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
 const SAFE_SCHEME = /^(https?|mailto):/i;
 
-/** A link target that is safe to put in href; report-relative paths are made site-absolute. */
 export function safeHref(url: string): string | undefined {
   const trimmed = url.trim();
   if (trimmed === "" || trimmed.startsWith("//")) return undefined;

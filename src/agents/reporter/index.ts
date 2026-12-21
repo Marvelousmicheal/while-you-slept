@@ -25,10 +25,7 @@ export async function writeReport(ledger: LedgerStore, order: readonly string[],
   await writeFileAtomic(reportPath, renderReport(ledger.snapshot(), order, new Date().toISOString()));
 }
 
-/**
- * The target is marked done only once every issue is finished, so issues left by `--max-fixes` or a
- * usage limit are picked up by the next `crew run`.
- */
+/** Done only once every issue is finished, so issues left by `--max-fixes` or a usage limit are picked up by the next `crew run`. */
 export async function runReporter(deps: ReporterDeps): Promise<ReporterHandoff> {
   const before = deps.ledger.snapshot();
   const record = before.targets[deps.target];

@@ -1,12 +1,10 @@
 import type { Issue, IssueState } from "./schema.js";
 import { isHeld, isStillOpen } from "./transitions.js";
 
-/** One thing to fix, on one or more elements: all of a target's issues in one source file, or of one rule when no file was guessed. */
 export interface Problem {
   target: string;
   key: string;
   state: IssueState;
-  /** One per element. */
   issues: Issue[];
 }
 
@@ -51,7 +49,6 @@ export function countOf(n: number, word: string, many = `${word}s`): string {
   return `${formatCount(n)} ${n === 1 ? word : many}`;
 }
 
-/** For example `57 problems on 2,426 elements`. */
 export function problemCount(issues: readonly Issue[]): string {
   return `${countOf(groupProblems(issues).length, "problem")} on ${countOf(issues.length, "element")}`;
 }

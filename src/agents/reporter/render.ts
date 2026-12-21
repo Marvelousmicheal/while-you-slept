@@ -103,7 +103,6 @@ function screenshotsCell(issue: Issue, ledger: Ledger): string {
   return `[before](${before}) / [after](screenshots/${issue.target}/after/${slug}/${pathSlug(path)}.png)`;
 }
 
-/** Target, rules, source file and attempts of one fix group, as table cells. */
 function groupCells(issues: readonly Issue[], first: Issue): { target: string; rules: string; file: string; attempts: number } {
   return {
     target: first.target,

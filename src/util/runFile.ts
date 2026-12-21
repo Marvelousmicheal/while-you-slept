@@ -12,7 +12,7 @@ export interface FileOptions {
   timeoutMs?: number;
 }
 
-/** No shell, so arguments such as a PR body are never interpreted; tests replace it with a fake. */
+/** No shell, so arguments such as a PR body are never interpreted. */
 export type FileRunner = (command: string, args: readonly string[], options: FileOptions) => Promise<FileResult>;
 
 const DEFAULT_TIMEOUT_MS = 2 * 60_000;

@@ -4,15 +4,12 @@ import { load } from "cheerio";
 import type { SourceGuess } from "../../ledger/schema.js";
 
 export interface SourceFile {
-  /** Path relative to the target folder. */
   path: string;
   text: string;
 }
 
 export interface GuessTokens {
-  /** Ids and class names: a hit is strong evidence. */
   strong: string[];
-  /** Visible text and attribute values: a hit is weak evidence. */
   weak: string[];
 }
 
@@ -23,7 +20,6 @@ const MAX_FILE_BYTES = 300_000;
 const GENERIC = new Set(["container", "wrapper", "root", "content", "row", "col", "active", "button", "link", "icon", "title", "main", "header", "footer"]);
 const HEAD_FILES = ["public/index.html", "index.html", "app/layout.tsx", "src/app/layout.tsx", "pages/_document.tsx", "src/pages/_document.tsx"];
 
-/** Splits a CSS-module class such as `ConferenceItem_title__a1B2c` into its component and class names. */
 export function splitCssModuleClass(name: string): string[] {
   const match = /^([A-Za-z][A-Za-z0-9]*)_([A-Za-z][\w-]*?)__[\w-]{4,}$/.exec(name);
   return match ? [match[1] ?? "", match[2] ?? ""].filter(Boolean) : [name];
@@ -57,7 +53,6 @@ export function tokensFor(selector: string, snippet: string): GuessTokens {
   return { strong: [...strong], weak: [...weak].filter((w) => !strong.has(w)) };
 }
 
-/** Strong hits, and a file named after a component, count more. */
 export function rankFiles(tokens: GuessTokens, files: readonly SourceFile[]): SourceGuess | null {
   let best: { score: number; path: string; matched: string[]; strongHit: boolean } | undefined;
   for (const file of files) {

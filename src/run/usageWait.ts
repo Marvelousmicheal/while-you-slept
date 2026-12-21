@@ -17,9 +17,7 @@ export interface Clock {
 export const systemClock: Clock = { now: () => Date.now(), sleep };
 
 export interface UsageWaitDeps {
-  /** `--wait-for-reset`. */
   enabled: boolean;
-  /** The run's end, from `--until` or `--hours`; unset means no end. */
   endsAt?: number;
   ledger: LedgerStore;
   log: Logger;
@@ -62,7 +60,6 @@ async function sleepUntil(deps: UsageWaitDeps, limit: UsageLimit, until: number)
   log.info("run.wait_over", { message: "the usage limit has reset; carrying on" });
 }
 
-/** Returns true once the limit has reset, or false when the run should go on without more fixes. */
 export async function waitForReset(deps: UsageWaitDeps): Promise<boolean> {
   const limit = deps.ledger.snapshot().usageLimit;
   if (!deps.enabled || !limit) return false;

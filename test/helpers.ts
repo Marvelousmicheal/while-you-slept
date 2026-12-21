@@ -6,7 +6,6 @@ import { parseConfig } from "../src/config/load.js";
 import type { TargetConfig } from "../src/config/schema.js";
 import type { IssueCandidate, PageRecord } from "../src/ledger/schema.js";
 
-/** A complete target (confs.tech's settings) renamed and adjusted for a test. */
 export function testTarget(overrides: Partial<TargetConfig> = {}): TargetConfig {
   const [base] = parseConfig(rawConfig).targets;
   if (!base) throw new Error("crew.config.ts has no targets");

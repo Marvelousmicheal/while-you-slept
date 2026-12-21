@@ -15,10 +15,8 @@ import { WAIT_HEARTBEAT_MS } from "../run/usageWait.js";
 import type { TimelineMarker } from "./logEntries.js";
 import { ruleTitle } from "./ruleTitles.js";
 
-/** The steps a target card shows; `fixing` and `verifying` come from its issues. */
 export const DISPLAY_STEPS = ["scouting", "auditing", "fixing", "verifying", "done"] as const;
 export type DisplayStep = (typeof DISPLAY_STEPS)[number];
-/** `skipped` is a step that never ran although the target moved past it (nothing to fix, for example). */
 export type StepStatus = "done" | "current" | "skipped" | "pending";
 
 export interface TargetStep {
@@ -60,7 +58,6 @@ export interface ProblemView {
   id: string;
   target: string;
   kinds: Issue["kind"][];
-  /** Most severe first; the title names the first one. */
   rules: string[];
   title: string;
   impact: Impact;
@@ -77,7 +74,6 @@ export interface Summary {
   pagesTotal: number;
   problems: number;
   elements: number;
-  /** Problems with a fix written (every element reached verifying) that did not end with a human. */
   fixed: number;
   prsOpened: number;
   needsHuman: number;
@@ -88,9 +84,7 @@ export interface DashboardView {
   startedAt: string | null;
   endedAt: string | null;
   status: RunStatus;
-  /** When the run finished: the ledger's end, else the last target's finish. */
   finishedAt: string | null;
-  /** When the usage limit resets, while the crew waits for it. */
   waitingForResetAt: string | null;
   resumes: number;
   summary: Summary;
@@ -105,7 +99,6 @@ export interface RunFiles {
   reportAvailable: boolean;
 }
 
-/** Parses ledger text; undefined when it is torn, half-written or does not match the schema. */
 export function parseLedgerText(text: string): Ledger | undefined {
   try {
     const parsed = ledgerSchema.safeParse(JSON.parse(text));
@@ -120,14 +113,12 @@ function ledgerStep(record: TargetRecord, running: TargetStage, finished: Target
   return reached(record, finished) ? "done" : "pending";
 }
 
-/** A step driven by issue states: current while an issue is in it, done once one went through it. */
 function issueStep(issues: readonly Issue[], active: readonly IssueState[], ran: IssueState, targetDone: boolean): StepStatus {
   if (issues.some((issue) => active.includes(issue.state))) return "current";
   if (issues.some((issue) => issue.history.some((h) => h.state === ran))) return "done";
   return targetDone ? "skipped" : "pending";
 }
 
-/** Each step's status; a step that never ran is never shown as done. */
 export function targetSteps(record: TargetRecord, issues: readonly Issue[]): TargetStep[] {
   const targetDone = record.stage === "done";
   const statuses: Record<DisplayStep, StepStatus> = {
@@ -145,11 +136,6 @@ function latest(times: readonly (string | null)[]): string | null {
   return known.at(-1) ?? null;
 }
 
-/**
- * Finished when the ledger has an end time, or when every target is done and the log went quiet;
- * waiting while the crew sleeps until a usage limit resets and its heartbeat goes on;
- * live while the log changed in the last minute; idle otherwise.
- */
 export function runStatus(ledger: Ledger | undefined, activity: Activity): { status: RunStatus; finishedAt: string | null } {
   if (ledger?.endedAt) return { status: "finished", finishedAt: ledger.endedAt };
   const { logUpdatedAt, now } = activity;
@@ -248,7 +234,6 @@ export function buildTimeline(ledger: Ledger | undefined, logMarkers: readonly T
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** An empty view until the ledger first reads. */
 export function buildView(runId: string, ledger: Ledger | undefined, files: RunFiles, activity: Activity): DashboardView {
   const issues = ledger?.issues ?? [];
   const problems = groupProblems(issues);

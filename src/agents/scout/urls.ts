@@ -16,7 +16,6 @@ export function normalizePagePath(href: string, baseUrl: string): string | undef
   return path.length > 1 ? path.replace(/\/+$/, "") : "/";
 }
 
-/** For a sitemap index these are the child sitemaps, not pages. */
 export function parseSitemap(xml: string): { kind: "urlset" | "index"; locs: string[] } {
   const parser = new XMLParser({ ignoreAttributes: true, isArray: (name) => name === "url" || name === "sitemap" });
   const doc = parser.parse(xml) as {

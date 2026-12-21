@@ -36,12 +36,11 @@ export function status(repo: Git): Promise<string> {
   return git(repo, ["status", "--porcelain"]);
 }
 
-/** A path inside the repo's git directory, resolved against `repo.cwd` by the caller. */
+/** Git may answer relative to `repo.cwd`, so the caller must resolve the path. */
 export function gitPath(repo: Git, path: string): Promise<string> {
   return git(repo, ["rev-parse", "--git-path", path]);
 }
 
-/** Tracked files that differ from HEAD, staged or not. */
 export async function changedTrackedFiles(repo: Git): Promise<string[]> {
   const out = await git(repo, ["diff", "--name-only", "--no-renames", "HEAD"]);
   return out.split("\n").filter(Boolean);
@@ -84,7 +83,6 @@ export async function squashBranch(repo: Git, message: string): Promise<string> 
   return headSha(repo);
 }
 
-/** What the branch changes since it left `main`, as `git diff --numstat` lines. */
 export function diffNumstat(repo: Git): Promise<string> {
   return git(repo, ["diff", "--numstat", "--no-renames", `${BASE_BRANCH}...HEAD`]);
 }
@@ -111,7 +109,6 @@ export async function originIsFork(repo: Git, fork: string): Promise<boolean> {
   return url.endsWith(`github.com/${fork}`) || url.endsWith(`github.com:${fork}`);
 }
 
-/** The branch's commits that `main` lacks, newest first, as `<short sha> <subject>`; empty when it is not ahead. */
 export async function commitsAhead(repo: Git, ref: string): Promise<string[]> {
   const out = await git(repo, ["log", "--format=%h %s", `${BASE_BRANCH}..${ref}`]);
   return out.split("\n").filter(Boolean);

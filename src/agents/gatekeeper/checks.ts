@@ -93,7 +93,6 @@ async function reaudit(ctx: CheckContext, baseUrl: string, pages: readonly strin
   return result;
 }
 
-/** The command the Gatekeeper runs as the target's tests, or null with the reason none is run. */
 export function resolveTestCommand(target: TargetConfig, packageJson: string | null): { command: string } | { command: null; reason: string } {
   if (target.testCommand === null) return { command: null, reason: "testCommand is null in crew.config.ts" };
   if (target.testCommand !== undefined) return { command: target.testCommand };

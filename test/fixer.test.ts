@@ -181,7 +181,6 @@ interface Harness {
   deps: FixerDeps;
   repo: FakeRepo;
   tirionCalls: string[][];
-  /** The task file's text, read when Tirion was called. */
   prompts: string[];
 }
 

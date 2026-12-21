@@ -2,17 +2,12 @@ import { isTerminal, reached } from "./transitions.js";
 import type { Ledger, TargetRecord } from "./schema.js";
 
 export interface ResumePoint {
-  /** First target with work left, in the order given; undefined when everything is done. */
   target?: string;
-  /** 1-based position of the first unfinished issue (equal to `total` when none is unfinished). */
   issueNumber: number;
   total: number;
-  /** The stage the target is at, or the first unfinished issue's state once auditing is done. */
   step: string;
   detail: string;
-  /** The round in progress; 0 before the first round. */
   round: number;
-  /** Set when a turn was running: the restart continues this target's turn. */
   turn?: number;
 }
 
@@ -21,7 +16,6 @@ function pageProgress(record: TargetRecord): string {
   return `${audited} of ${record.pages.length} pages audited`;
 }
 
-/** The target whose turn was running wins; otherwise the first target in order that is not done. */
 export function findResumePoint(ledger: Ledger, order: readonly string[]): ResumePoint {
   const total = ledger.issues.length;
   const firstOpen = ledger.issues.findIndex((issue) => !isTerminal(issue.state));

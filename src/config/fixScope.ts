@@ -27,7 +27,6 @@ export const DEFAULT_BLOCKED_PATHS: readonly string[] = [
 
 const FILE_TOKEN = /^[\w@./-]*[\w-]\.[a-z][a-z0-9]*$/i;
 
-/** Files a shell command names, such as `scripts/build.js` in `node scripts/build.js`. */
 export function filesNamedBy(command: string): string[] {
   return command
     .split(/\s+/)
@@ -48,10 +47,7 @@ export function defaultBlockedPaths(target: TargetConfig): string[] {
   return [...new Set([...DEFAULT_BLOCKED_PATHS, ...commandFiles(target)])];
 }
 
-/**
- * Each field comes from the target, else from the crew-wide `fixScope`, else from the defaults.
- * The target's generated paths are always blocked, since its build overwrites them.
- */
+/** Generated paths are always blocked, since the target's build overwrites them. */
 export function resolveFixScope(config: Pick<CrewConfig, "fixScope">, target: TargetConfig): FixScope {
   const own = target.fixScope;
   const crew = config.fixScope;

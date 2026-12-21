@@ -10,14 +10,12 @@ const GOOD = `<!doctype html><html lang="en"><head>
 <meta property="og:image" content="https://thesvg.org/og.png"><meta name="twitter:card" content="summary">
 </head><body><h1>Icons</h1><img src="a.png" alt=""></body></html>`;
 
-/** The raw HTML confs.tech's build serves for every route (trimmed). */
 const CONFS_TECH = `<!doctype html><html lang="en"><head><title>confs.tech</title>
 <meta content="Find your next tech conference" name="description"/>
 <meta content="/logo.png" property="og:image"/><meta content="Confs.tech" property="og:title"/>
 <meta content="Find your next tech conference" property="og:description"/>
 </head><body><div id="root"></div></body></html>`;
 
-/** confs.tech's DOM after React and react-helmet have run (trimmed). */
 const CONFS_TECH_RENDERED = `<!DOCTYPE html><html lang="en"><head><title>JavaScript conferences in 2027 | Confs.tech</title>
 <meta name="description" content="JavaScript conferences in 2027">
 <link rel="canonical" href="https://confs.tech/javascript">

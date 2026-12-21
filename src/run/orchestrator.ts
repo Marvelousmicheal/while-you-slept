@@ -40,12 +40,9 @@ const now = (): string => new Date().toISOString();
 
 export interface RunOptions {
   target?: string;
-  /** Most issue groups the Fixer starts in this run, over all targets. */
   maxFixes?: number;
   noPr: boolean;
-  /** Overrides `waitForReset` in the config. */
   waitForReset?: boolean;
-  /** No new turn starts after this, and no usage limit is waited out past it. */
   endsAt?: Date;
 }
 
@@ -58,7 +55,6 @@ interface RunContext {
   options: RunOptions;
 }
 
-/** What one turn's roles report back to the round scheduler. */
 interface TurnState {
   maxFixes: number;
   fixesUsed: number;

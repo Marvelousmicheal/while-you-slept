@@ -94,9 +94,7 @@ function contentChecks($: CheerioAPI): Finding[] {
 }
 
 export interface PageHtml {
-  /** The served HTML before any JavaScript runs. */
   raw: string;
-  /** The DOM after the page has loaded in the browser. */
   rendered: string;
 }
 
@@ -105,10 +103,7 @@ export interface PageSeo {
   findings: Finding[];
 }
 
-/**
- * Search engines that run JavaScript read a client-rendered page after it loads, but social previews
- * never run it, so Open Graph and Twitter tags are always read from the raw HTML.
- */
+/** Social previews never run JavaScript, so Open Graph and Twitter tags are always read from the raw HTML. */
 export function pageCheckSource(rendering: Rendering): HtmlSource {
   return rendering === "client" ? "rendered" : "raw";
 }

@@ -7,12 +7,9 @@ import type { Logger } from "../log/logger.js";
 export interface Turn {
   round: number;
   target: string;
-  /** 1-based count of this target's turns in the run. */
   number: number;
   workflow: TurnWorkflow;
-  /** True when this turn was started before a restart and continues from its checkpoint. */
   resumed: boolean;
-  /** Most issue groups the Fixer may start in this turn. */
   maxFixes: number;
 }
 
@@ -26,14 +23,10 @@ export interface RoundsDeps {
   log: Logger;
   order: readonly string[];
   fixesPerTurn: number;
-  /** Most issue groups started in this run over all targets; unset means no limit. */
   maxFixes?: number;
   noPr: boolean;
-  /** Throws when the target cannot go on (a failed build, a server that never answers). */
   runTurn: (turn: Turn) => Promise<TurnOutcome>;
-  /** Called after a turn that hit a usage limit; true when the limit has reset and fixes can go on. */
   waitForReset?: () => Promise<boolean>;
-  /** True once the run's end has passed: the running turn finishes, but no new one starts. */
   timeUp?: () => boolean;
 }
 
@@ -81,14 +74,12 @@ export function hasWork(ledger: Ledger, target: string, fixAllowed: boolean, noP
   return fixAllowed && groupIssues(ledger.issues, target, FIXABLE_STATES).length > 0;
 }
 
-/** What a round can change; a round that changes none of it made no progress and ends the run. */
 function progressMark(ledger: Ledger): string {
   const targets = Object.values(ledger.targets).map((r) => [r.name, r.stage, r.pages.filter((p) => p.audited).length]);
   const issues = ledger.issues.map((i) => [i.id, i.state, i.attempts, i.prUrl]);
   return JSON.stringify([targets, issues]);
 }
 
-/** A restart continues the stored round; otherwise a new round starts with no turns finished. */
 async function startRound(ledger: LedgerStore, resuming: boolean): Promise<number> {
   const { round } = ledger.snapshot().schedule;
   if (resuming && round > 0) return round;
@@ -153,11 +144,6 @@ async function takeTurn(deps: RoundsDeps, budget: Budget, failed: Set<string>, r
   if (usageLimited) await handleUsageLimit(deps, budget);
 }
 
-/**
- * A night is a series of rounds: each target with work left takes one turn per round, in order, until
- * no target has work, the fix budget is spent or a usage limit is hit and not waited out (targets still to
- * be audited go on), the run's end passes, or a whole round changes nothing.
- */
 export async function runRounds(deps: RoundsDeps): Promise<RoundsResult> {
   const budget: Budget = { fixesLeft: deps.maxFixes, usageLimited: false, waitedThisRound: false };
   const failed = new Set<string>();
