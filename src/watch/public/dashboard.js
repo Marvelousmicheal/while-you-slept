@@ -432,8 +432,8 @@ function storyRow(entry, fresh) {
 /** Folded rows keep the time of their latest line, so the newest row always shows the newest time. */
 function addStory(entry, fresh) {
   const story = app.story;
-  if (foldsInto(story.top, entry)) {
-    const top = story.top;
+  const top = story.top;
+  if (top && foldsInto(top, entry)) {
     top.pages += 1;
     if (top.kind === "pages") top.text.replaceChildren(...storySentence(entry, top.pages));
     top.time.dateTime = entry.ts;

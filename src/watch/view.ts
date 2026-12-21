@@ -234,7 +234,8 @@ const RESUME_STEPS: Readonly<Record<string, string>> = { scouting: "scouting", a
 /** "resumed at issue 1 of 5, step: auditing (site: 2 of 10 pages audited), ..." becomes "Resumed during the audit, 2 of 10 pages". */
 export function resumeLabel(message: string): string {
   const step = RESUME_STEPS[/step: (\w+)/.exec(message)?.[1] ?? ""];
-  const pages = /(\d+ of \d+) pages audited/.exec(message)?.[1];
+  const [, done, total] = /\b(\d{1,6}) of (\d{1,6}) pages audited/.exec(message) ?? [];
+  const pages = done && total ? `${done} of ${total}` : null;
   if (!step) return "Resumed after a restart";
   return step === "the audit" && pages ? `Resumed during the audit, ${pages} pages` : `Resumed during ${step}`;
 }
