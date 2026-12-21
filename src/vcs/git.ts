@@ -28,6 +28,11 @@ export async function branchExists(repo: Git, branch: string): Promise<boolean> 
   return result.code === 0;
 }
 
+export async function localBranches(repo: Git, prefix: string): Promise<string[]> {
+  const out = await git(repo, ["for-each-ref", "--format=%(refname:short)", `refs/heads/${prefix}`]);
+  return out.split("\n").filter(Boolean);
+}
+
 export function headSha(repo: Git, ref = "HEAD"): Promise<string> {
   return git(repo, ["rev-parse", ref]);
 }

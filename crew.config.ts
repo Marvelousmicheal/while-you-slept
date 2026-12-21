@@ -23,6 +23,7 @@ const config: CrewConfigInput = {
     gitMs: 2 * 60_000,
     gitNetworkMs: 5 * 60_000,
     ghMs: 2 * 60_000,
+    plugTestRunMs: 12 * 60 * 60_000,
   },
   // For the overnight run, switch to an Anthropic API key profile in Tirion (or set CREW_FIXER_PROFILE).
   fixer: {

@@ -24,7 +24,7 @@ export interface BranchPr extends PullRequest {
 
 const PR_STATES: Readonly<Record<string, PrState>> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
-async function listPrs(gh: GitHub, branch: string): Promise<BranchPr[]> {
+export async function listPrs(gh: GitHub, branch: string): Promise<BranchPr[]> {
   const out = await mustRun(gh.run, "gh", ["pr", "list", "--repo", gh.repo, "--head", branch, "--state", "all", "--json", "url,number,state"], { cwd: gh.cwd });
   return prListSchema.parse(JSON.parse(out || "[]")).map((pr) => ({ url: pr.url, number: pr.number, state: PR_STATES[pr.state] ?? "closed" }));
 }

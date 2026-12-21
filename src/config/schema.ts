@@ -60,6 +60,8 @@ export const timeoutsSchema = z.object({
   gitMs: z.number().int().positive().default(2 * 60_000),
   gitNetworkMs: z.number().int().positive().default(5 * 60_000),
   ghMs: z.number().int().positive().default(2 * 60_000),
+  /** One uninterrupted run inside the plug test, which may wait hours for a usage limit. */
+  plugTestRunMs: z.number().int().positive().default(12 * 60 * 60_000),
 });
 
 export const DEFAULT_FIXER = {

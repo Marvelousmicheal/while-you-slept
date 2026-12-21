@@ -66,6 +66,7 @@ export class FakeRepo {
       log: () => this.log(rest.at(-1) ?? ""),
       fetch: () => (this.fetchError ? fail(this.fetchError) : ok()),
       branch: () => this.createBranch(rest.slice(-2)),
+      "for-each-ref": () => ok([...this.heads.keys()].filter((name) => `refs/heads/${name}`.startsWith(rest.at(-1) ?? "")).join("\n")),
       stash: () => this.stash(),
       "ls-remote": () => this.lsRemote(rest.at(-1) ?? ""),
       remote: () => ok(this.originUrl),

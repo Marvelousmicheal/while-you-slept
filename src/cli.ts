@@ -5,6 +5,7 @@ import type { Ledger } from "./ledger/schema.js";
 import { LedgerStore, readLedger } from "./ledger/store.js";
 import { hoursFrom, nextClockTime } from "./run/deadline.js";
 import { listRunIds, runPaths } from "./run/runDir.js";
+import { PLUG_TEST_TARGET, runPlugTest } from "./plugtest/index.js";
 import { runNight } from "./run/night.js";
 import { runCrew } from "./run/orchestrator.js";
 import { statusLines } from "./run/status.js";
@@ -18,7 +19,7 @@ async function latestLedger(runsDir: string, runId?: string): Promise<{ ledger: 
   return { ledger, runId: id };
 }
 
-function parseMaxFixes(value: string): number {
+function parseCount(value: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) throw new InvalidArgumentError("must be a whole number, 0 or more");
   return n;
@@ -51,7 +52,7 @@ program
   .command("run")
   .description("Run (or resume) tonight's crew on the enabled targets.")
   .option("-t, --target <name>", "run one target only")
-  .option("--max-fixes <n>", "fix at most this many issue groups in this run", parseMaxFixes)
+  .option("--max-fixes <n>", "fix at most this many issue groups in this run", parseCount)
   .option("--no-pr", "stop after the Gatekeeper's checks: no push, no pull request")
   .option("--wait-for-reset", "on a usage limit, sleep until it resets, then carry on")
   .addOption(new Option("--until <HH:MM>", "start no new turn after this local time").argParser(endTimeParser(nextClockTime)).conflicts("hours"))
@@ -73,6 +74,16 @@ program
   .addOption(new Option("--until <HH:MM>", "start no new turn after this local time").argParser(endTimeParser(nextClockTime)).makeOptionMandatory())
   .action(async (flags: { until: Date }) => {
     process.exitCode = await runNight(loadConfig(), flags.until);
+  });
+
+program
+  .command("plug-test")
+  .description("Kill the real crew with SIGKILL at chosen moments, restart it, and check that nothing was lost or done twice.")
+  .option("-t, --target <name>", "the target to run on", PLUG_TEST_TARGET)
+  .option("--kills <n>", "extra kills at random moments, on top of the three chosen ones", parseCount, 0)
+  .option("--allow-prs", "let the restarted runs push and open pull requests", false)
+  .action(async (flags: { target: string; kills: number; allowPrs: boolean }) => {
+    process.exitCode = await runPlugTest(loadConfig(), { target: flags.target, extraKills: flags.kills, allowPrs: flags.allowPrs });
   });
 
 program
