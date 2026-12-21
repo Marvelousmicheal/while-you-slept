@@ -18,7 +18,7 @@ Every step is saved, so if the run is stopped it resumes from the last saved ste
 
 ## Three sites, taking turns
 
-The crew works on three open-source sites, each a fork cloned into `targets/`: [confs.tech](https://github.com/Marvelousmicheal/confs.tech), [theSVG](https://github.com/Marvelousmicheal/thesvg) and [KanaDojo](https://github.com/Marvelousmicheal/kana-dojo). A night is a series of rounds. In each round every site with work left gets one turn: its first turn scouts and audits it, and every turn lets the Fixer and Gatekeeper handle at most `fixesPerTurn` issue groups (default 1) before the next site's turn. Rounds repeat until no site has fixable work left, `--max-fixes` is spent or Tirion hits a usage limit. Each site's server and browser are stopped between turns. A site that fails (a broken build, a server that never answers) is logged and skipped for the rest of the run while the others go on. The ledger records the round and whose turn it is, so a restart resumes the right site, turn and step.
+The crew works on three open-source sites, each a fork cloned into `targets/`: [confs.tech](https://github.com/Marvelousmicheal/confs.tech), [theSVG](https://github.com/Marvelousmicheal/thesvg) and [KanaDojo](https://github.com/Marvelousmicheal/kana-dojo). A night is a series of rounds. In each round every site with work left gets one turn: its first turn scouts and audits it, and every turn lets the Fixer and Gatekeeper handle at most `fixesPerTurn` issue groups (default 1) before the next site's turn. Rounds repeat until no site has fixable work left, `--max-fixes` is spent, the run's end passes or Tirion hits a usage limit (see [Usage limits](#usage-limits)). Each site's server and browser are stopped between turns. A site that fails (a broken build, a server that never answers) is logged and skipped for the rest of the run while the others go on. The ledger records the round and whose turn it is, so a restart resumes the right site, turn and step.
 
 Before the Fixer spends a Tirion run on a group, it asks the fork (`gh pr list --state all`) about a PR from that group's branch. If an earlier run's PR is still open, the group is recorded as `pr_opened` ("already open" in the report). If a maintainer closed it without merging, the group needs a human. If it was merged but the issue is back, the Fixer starts a new branch with a `-2` suffix. Neither the open nor the closed case uses a fix slot. If `gh` fails, the Fixer warns and carries on as usual.
 
@@ -28,6 +28,8 @@ Some builds rewrite tracked files (theSVG's `public/llms-full.txt` and `src/data
 pnpm crew run                                      # all enabled sites, taking turns
 pnpm crew run --max-fixes 6                        # at most six issue groups tonight, over all sites
 pnpm crew run --target thesvg                      # one site only
+pnpm crew run --wait-for-reset --until 07:00       # wait out usage limits, start no turn after 07:00
+pnpm crew run --wait-for-reset --hours 6           # the same, ending 6 hours from now
 pnpm crew status                                   # progress, round and whose turn it is
 pnpm crew report                                   # write the morning report again
 ```
@@ -43,12 +45,28 @@ tirion -C <target folder> --mode build --access workspace \
   --build-provider-profile <fixer.providerProfile> --build-base-model <fixer.model> --prompt "<task>"
 ```
 
-The profile and model come from `fixer` in `crew.config.ts` (defaults: `claude-plan` and `claude-sonnet-5-5`), or from `CREW_FIXER_PROFILE` and `CREW_FIXER_MODEL`. Test runs use the Claude plan through Tirion's `claude-plan` profile; for the overnight run, switch to an Anthropic API key profile by changing that one value. The crew's own code never reads `ANTHROPIC_API_KEY`. When the plan's usage limit is reached, the issues go back to `assigned` and the next `pnpm crew run` picks them up.
+The profile and model come from `fixer` in `crew.config.ts` (defaults: `claude-plan` and `claude-sonnet-5-5`), or from `CREW_FIXER_PROFILE` and `CREW_FIXER_MODEL`. Test runs use the Claude plan through Tirion's `claude-plan` profile; for the overnight run, switch to an Anthropic API key profile by changing that one value. The crew's own code never reads `ANTHROPIC_API_KEY`.
 
 ```sh
 pnpm crew run --target confs.tech --max-fixes 1   # fix one issue group, one PR
 pnpm crew run --target confs.tech --no-pr         # stop after the Gatekeeper's checks
 ```
+
+### Usage limits
+
+When Tirion reports a usage limit, the group goes back to `assigned` without using an attempt, and the reset time Tirion printed is saved in the ledger and the log (`fixer.usage_limit`, `resetsAt`).
+
+- **By default** the crew fixes nothing more in this run, finishes the round so every site is audited, and writes the report. The next `pnpm crew run` picks the group up again.
+- **With `--wait-for-reset`** (or `waitForReset: true` in `crew.config.ts`) it writes the report, sleeps until two minutes after the reset, then carries on with the next turn. It logs `run.waiting` every 10 minutes, and the dashboard shows "Waiting for the usage limit to reset at 14:00". If it is killed while waiting, running the same command again goes back to waiting.
+- **`--until <HH:MM>` or `--hours <n>`** sets the run's end: the running turn finishes, but no new one starts. `--hours` counts from each start, so prefer `--until` if you may restart. If the limit would reset too late for the run's end, or Tirion printed no reset time, the crew does as it does by default.
+
+## What the numbers mean
+
+The morning report, `pnpm crew status` and the dashboard count **problems**: the groups the Fixer works on, one per source file, or one per rule when no source file was guessed. The number of elements is the detail, for example "57 problems on 2,426 elements". The ledger keeps one issue per element.
+
+## Logs
+
+`runs/<date>/log.jsonl` has one line per event. Build, test and server output goes to `runs/<date>/servers/<target>.log`, which git ignores; the activity log gets only the start and end of each, plus the last 20 lines when a build fails or a server never becomes ready.
 
 ## Watch it live
 
@@ -57,7 +75,7 @@ pnpm crew watch                    # newest run in runs/, on http://127.0.0.1:42
 pnpm crew watch --port 4300 --run 2026-12-17
 ```
 
-This starts a small read-only dashboard on 127.0.0.1. It shows headline numbers, a night timeline of stage changes, resumes and handoffs, the run's progress per target, an issue board whose cards move between states as the ledger changes, the live activity log (resumes and Omega handoffs highlighted), screenshots and the morning report rendered as a styled page at `/report`. Updates arrive over Server-Sent Events as `runs/<date>/ledger.json`, `log.jsonl` and `screenshots/` change. The dashboard never writes to the run folder, so you can leave it open while the crew works.
+This starts a small read-only dashboard on 127.0.0.1. It shows headline numbers, a night timeline of stage changes, resumes and handoffs, the run's progress per target, a problem board whose cards move between states as the ledger changes, the live activity log (resumes and Omega handoffs highlighted), screenshots and the morning report rendered as a styled page at `/report`. Updates arrive over Server-Sent Events as `runs/<date>/ledger.json`, `log.jsonl` and `screenshots/` change. The dashboard never writes to the run folder, so you can leave it open while the crew works.
 
 ## Built with
 
