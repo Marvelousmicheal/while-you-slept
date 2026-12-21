@@ -17,7 +17,8 @@ export interface ExecResult {
 /** Runs a shell command; tests replace it with a fake. */
 export type CommandRunner = (command: string, options: ExecOptions) => Promise<ExecResult>;
 
-const TAIL_LINES = 30;
+/** The last lines of output kept in memory; a failure puts them in the activity log. */
+export const TAIL_LINES = 20;
 
 /** Its own process group, so `killTree` stops everything the command started. */
 export function spawnShell(command: string, options: Omit<ExecOptions, "timeoutMs">): ChildProcess {
@@ -43,18 +44,20 @@ export function pipeLines(
 ): void {
   for (const stream of ["stdout", "stderr"] as const) {
     let buffered = "";
+    const keep = (line: string): void => {
+      if (line.trim() === "") return;
+      tail.push(line);
+      if (tail.length > TAIL_LINES) tail.shift();
+      onLine?.(line, stream);
+    };
     child[stream]?.setEncoding("utf8");
     child[stream]?.on("data", (chunk: string) => {
       buffered += chunk;
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line.trim() === "") continue;
-        tail.push(line);
-        if (tail.length > TAIL_LINES) tail.shift();
-        onLine?.(line, stream);
-      }
+      lines.forEach(keep);
     });
+    child[stream]?.on("end", () => keep(buffered));
   }
 }
 

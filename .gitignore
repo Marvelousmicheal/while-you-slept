@@ -11,8 +11,9 @@ coverage/
 
 # Target sites the crew works on (their own git repos)
 targets/
-# Run ledgers, logs and reports are committed; screenshots, full Tirion output and Omega state are not.
+# Run ledgers, logs and reports are committed; screenshots, full Tirion, build and server output and Omega state are not.
 runs/**/screenshots/
 runs/**/fixer/
+runs/**/servers/
 runs/**/omega/
 runs/**/.*.tmp-*

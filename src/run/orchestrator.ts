@@ -27,6 +27,7 @@ import type { TurnWorkflow } from "../ledger/schema.js";
 import { LedgerStore } from "../ledger/store.js";
 import { targetRecord } from "../ledger/transitions.js";
 import { Logger } from "../log/logger.js";
+import { OutputFile } from "../log/outputFile.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
 import { runCommand } from "../util/exec.js";
 import { runFile } from "../util/runFile.js";
@@ -72,10 +73,11 @@ class TargetResources {
     private readonly target: TargetConfig,
     private readonly readyMs: number,
     private readonly log: Logger,
+    private readonly output: OutputFile,
   ) {}
 
   async baseUrl(): Promise<string> {
-    this.site ??= startSite(this.target, this.readyMs, this.log);
+    this.site ??= startSite(this.target, this.readyMs, this.log, this.output);
     return (await this.site).baseUrl;
   }
 
@@ -109,6 +111,10 @@ function isUnfinished(runsDir: string, runId: string): boolean {
   }
 }
 
+function targetOutput(ctx: RunContext, target: TargetConfig): OutputFile {
+  return OutputFile.forTarget(ctx.paths.servers, target.name);
+}
+
 function fixerDeps(ctx: RunContext, target: TargetConfig): FixerDeps {
   return {
     config: ctx.config,
@@ -139,7 +145,7 @@ function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: Target
     run: runFile,
     noPr: ctx.options.noPr,
     checks: realChecks({
-      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: runFile, exec: runCommand,
+      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: runFile, exec: runCommand, output: targetOutput(ctx, target),
       restartSite: () => resources.restartSite(),
       browser: () => resources.browser(),
     }),
@@ -157,6 +163,7 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
     log: ctx.log.child({ agent, target: target.name }),
     run: runFile,
     exec: runCommand,
+    output: targetOutput(ctx, target),
     ensureSite: () => resources.baseUrl(),
     browser: () => resources.browser(),
   });
@@ -244,7 +251,8 @@ async function runTurnWorkflow(ctx: RunContext, target: TargetConfig, turn: Turn
 /** The server and browser are stopped after every turn, so the next target's turn starts with none running. */
 async function runTurn(ctx: RunContext, target: TargetConfig, turn: Turn): Promise<TurnOutcome> {
   const state: TurnState = { maxFixes: turn.maxFixes, fixesUsed: 0, usageLimited: false };
-  const resources = new TargetResources(target, ctx.config.timeouts.serveReadyMs, ctx.log.child({ agent: "scout", target: target.name }));
+  const log = ctx.log.child({ agent: "scout", target: target.name });
+  const resources = new TargetResources(target, ctx.config.timeouts.serveReadyMs, log, targetOutput(ctx, target));
   const detach = onInterrupt(ctx.log, () => resources.close());
   try {
     await runTurnWorkflow(ctx, target, turn, roles(ctx, target, resources, state));

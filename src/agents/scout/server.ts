@@ -4,6 +4,7 @@ import type { ChildProcess } from "node:child_process";
 import sirv from "sirv";
 import type { TargetConfig } from "../../config/schema.js";
 import type { Logger } from "../../log/logger.js";
+import type { OutputFile } from "../../log/outputFile.js";
 import { killTree, pipeLines, spawnShell } from "../../util/exec.js";
 import { sleep } from "../../util/time.js";
 
@@ -44,26 +45,42 @@ export async function waitForUrl(url: string, timeoutMs: number, child?: ChildPr
   throw new Error(`${url} was not ready after ${timeoutMs} ms (${lastError})`);
 }
 
-export async function startSite(target: TargetConfig, readyMs: number, log: Logger): Promise<RunningSite> {
+interface StartedServer {
+  name: string;
+  child?: ChildProcess;
+  tail: string[];
+  stop(signal?: NodeJS.Signals): Promise<void>;
+}
+
+async function startServer(target: TargetConfig, output: OutputFile): Promise<StartedServer> {
   const { serve } = target;
   if (serve.kind === "static") {
     const server = await serveStatic(join(target.folder, serve.dir), target.port, serve.spaFallback);
-    log.info("server.started", { message: `static ${serve.dir} on ${target.baseUrl}`, spaFallback: serve.spaFallback });
-    await waitForUrl(target.baseUrl, readyMs);
-    return {
-      baseUrl: target.baseUrl,
-      stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
-    };
+    return { name: `static ${serve.dir}`, tail: [], stop: () => new Promise<void>((resolve) => server.close(() => resolve())) };
   }
+  output.section(`server: ${serve.command}`);
   const child = spawnShell(serve.command, { cwd: target.folder, env: { PORT: String(target.port), ...target.env } });
   const tail: string[] = [];
-  pipeLines(child, tail, (line) => log.info("server.output", { line }));
-  log.info("server.started", { message: `${serve.command} on ${target.baseUrl}`, pid: child.pid });
+  pipeLines(child, tail, output.line);
+  return { name: serve.command, child, tail, stop: (signal) => killTree(child, signal) };
+}
+
+export async function startSite(target: TargetConfig, readyMs: number, log: Logger, output: OutputFile): Promise<RunningSite> {
+  const server = await startServer(target, output);
+  const { name, child, tail } = server;
+  log.info("server.started", { message: `${name} on ${target.baseUrl}`, pid: child?.pid });
   try {
     await waitForUrl(target.baseUrl, readyMs, child);
   } catch (error) {
-    await killTree(child, "SIGKILL");
+    log.error("server.not_ready", { message: `${error instanceof Error ? error.message : String(error)}; full output in ${output.path}`, output: tail });
+    await server.stop("SIGKILL");
     throw error;
   }
-  return { baseUrl: target.baseUrl, stop: () => killTree(child) };
+  return {
+    baseUrl: target.baseUrl,
+    stop: async () => {
+      await server.stop();
+      log.info("server.stopped", { message: `${name} on ${target.baseUrl}` });
+    },
+  };
 }

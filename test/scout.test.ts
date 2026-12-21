@@ -8,6 +8,7 @@ import type { TargetStage } from "../src/ledger/schema.js";
 import { LedgerStore } from "../src/ledger/store.js";
 import { advanceStage, targetRecord } from "../src/ledger/transitions.js";
 import { Logger } from "../src/log/logger.js";
+import { OutputFile } from "../src/log/outputFile.js";
 import { BUILD_MARKER, readMarker } from "../src/vcs/buildMarker.js";
 import { FakeRepo } from "./fakeRepo.js";
 import { tempDir, testTarget } from "./helpers.js";
@@ -39,6 +40,7 @@ async function setup(buildCode = 0): Promise<Setup> {
       mkdirSync(join(folder, "build"), { recursive: true });
       return Promise.resolve({ code: buildCode, timedOut: false, tail: [] });
     },
+    output: new OutputFile(join(dir, "servers", "site.log")),
     ensureSite: () => Promise.resolve(target.baseUrl),
     browser: () => Promise.reject(new Error("no browser in unit tests")),
   };

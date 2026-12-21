@@ -6,6 +6,7 @@ import type { IssueCandidate } from "../../ledger/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
 import { issueId } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
+import type { OutputFile } from "../../log/outputFile.js";
 import type { CommandRunner } from "../../util/exec.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { invalidateMarker, markedBuild } from "../../vcs/buildMarker.js";
@@ -24,6 +25,7 @@ export interface CheckContext {
   runDir: string;
   run: FileRunner;
   exec: CommandRunner;
+  output: OutputFile;
   restartSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
@@ -44,11 +46,13 @@ export function defaultTestCommand(install: string): string {
 
 async function runChecked(ctx: CheckContext, label: string, command: string, timeoutMs: number): Promise<CheckOutcome> {
   ctx.log.info(`gate.${label}.start`, { message: command });
-  const result = await ctx.exec(command, { cwd: ctx.target.folder, env: ctx.target.env, timeoutMs });
+  ctx.output.section(`gatekeeper ${label}: ${command}`);
+  const result = await ctx.exec(command, { cwd: ctx.target.folder, env: ctx.target.env, timeoutMs, onLine: ctx.output.line });
   const ok = !result.timedOut && result.code === 0;
-  const detail = result.timedOut ? `timed out after ${timeoutMs} ms` : `exit code ${result.code}: ${result.tail.slice(-10).join("\n")}`;
-  ctx.log.info(`gate.${label}.done`, { message: ok ? "passed" : detail, ok });
-  return { ok, detail };
+  const why = result.timedOut ? `timed out after ${timeoutMs} ms` : `exit code ${result.code}`;
+  if (ok) ctx.log.info(`gate.${label}.done`, { message: "passed", ok });
+  else ctx.log.info(`gate.${label}.done`, { message: `${why}; full output in ${ctx.output.path}`, ok, output: result.tail });
+  return { ok, detail: result.timedOut ? why : `${why}: ${result.tail.slice(-10).join("\n")}` };
 }
 
 function readPackageJson(folder: string): string | null {

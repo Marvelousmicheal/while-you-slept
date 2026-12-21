@@ -10,6 +10,7 @@ export interface RunPaths {
   screenshots: string;
   report: string;
   omega: string;
+  servers: string;
 }
 
 export function runPaths(runsDir: string, runId: string): RunPaths {
@@ -22,6 +23,7 @@ export function runPaths(runsDir: string, runId: string): RunPaths {
     screenshots: join(dir, "screenshots"),
     report: join(dir, "morning-report.md"),
     omega: join(dir, "omega"),
+    servers: join(dir, "servers"),
   };
 }
 

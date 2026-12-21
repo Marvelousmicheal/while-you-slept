@@ -9,6 +9,7 @@ import { parseConfig } from "../src/config/load.js";
 import type { TargetConfig } from "../src/config/schema.js";
 import { LedgerStore } from "../src/ledger/store.js";
 import { Logger } from "../src/log/logger.js";
+import { OutputFile } from "../src/log/outputFile.js";
 import { restoreGenerated, withGeneratedRestored } from "../src/vcs/generated.js";
 import { FakeRepo } from "./fakeRepo.js";
 import { tempDir, testTarget } from "./helpers.js";
@@ -96,6 +97,7 @@ async function checksFor(overrides: Partial<TargetConfig>, buildCode = 0) {
       repo.changed = ["public/sitemap.xml"];
       return Promise.resolve({ code: buildCode, timedOut: false, tail: [] });
     },
+    output: new OutputFile(join(dir, "servers", "site.log")),
     restartSite: () => Promise.resolve("http://localhost:1"),
     browser: () => Promise.reject(new Error("no browser in unit tests")),
   });

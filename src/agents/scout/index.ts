@@ -6,6 +6,7 @@ import type { LedgerStore } from "../../ledger/store.js";
 import type { PageRecord } from "../../ledger/schema.js";
 import { advanceStage, reached, targetRecord } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
+import type { OutputFile } from "../../log/outputFile.js";
 import type { CommandRunner } from "../../util/exec.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { decideFreshness, markedBuild, readMarker, readTreeState } from "../../vcs/buildMarker.js";
@@ -31,22 +32,25 @@ export interface ScoutDeps {
   log: Logger;
   run: FileRunner;
   exec: CommandRunner;
+  output: OutputFile;
   ensureSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
 
 async function runStep(label: string, command: string, deps: ScoutDeps, timeoutMs: number): Promise<void> {
   deps.log.info(`${label}.start`, { message: command });
+  deps.output.section(`${label}: ${command}`);
   const started = Date.now();
   const result = await deps.exec(command, {
     cwd: deps.target.folder,
     env: deps.target.env,
     timeoutMs,
-    onLine: (line) => deps.log.info(`${label}.output`, { line }),
+    onLine: deps.output.line,
   });
   if (result.timedOut || result.code !== 0) {
     const why = result.timedOut ? `timed out after ${timeoutMs} ms` : `exited with code ${result.code}`;
-    throw new Error(`${label} (${command}) ${why}:\n${result.tail.join("\n")}`);
+    deps.log.error(`${label}.failed`, { message: `${why}; full output in ${deps.output.path}`, output: result.tail });
+    throw new Error(`${label} (${command}) ${why}`);
   }
   deps.log.info(`${label}.done`, { ms: Date.now() - started });
 }
