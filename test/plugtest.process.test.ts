@@ -1,12 +1,12 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import rawConfig from "../crew.config.js";
 import { parseConfig } from "../src/config/load.js";
 import { newLedger } from "../src/ledger/store.js";
 import { upsertIssue } from "../src/ledger/transitions.js";
-import { crewArgs, followLog, startCrewProcess } from "../src/plugtest/crewProcess.js";
+import { CREW_CLI, TSX_CLI, crewArgs, followLog, startCrewProcess } from "../src/plugtest/crewProcess.js";
 import { answers, gatherEvidence, readBaseline, type EvidenceDeps } from "../src/plugtest/evidence.js";
 import type { KillLoopResult } from "../src/plugtest/killLoop.js";
 import { runPaths } from "../src/run/runDir.js";
@@ -37,14 +37,15 @@ async function until(ready: () => boolean): Promise<void> {
 
 describe("the crew as a child process", () => {
   it("runs crew run on one target, holding PRs unless told otherwise", () => {
-    expect(crewArgs("confs.tech", true)).toEqual(["crew", "run", "--target", "confs.tech", "--no-pr", "--wait-for-reset"]);
-    expect(crewArgs("confs.tech", false)).toEqual(["crew", "run", "--target", "confs.tech", "--wait-for-reset"]);
+    expect([TSX_CLI, CREW_CLI].every((path) => isAbsolute(path) && existsSync(path))).toBe(true);
+    expect(crewArgs("confs.tech", true)).toEqual([TSX_CLI, CREW_CLI, "run", "--target", "confs.tech", "--no-pr", "--wait-for-reset"]);
+    expect(crewArgs("confs.tech", false)).toEqual([TSX_CLI, CREW_CLI, "run", "--target", "confs.tech", "--wait-for-reset"]);
   });
 
-  it("is really gone after a kill, not only the pnpm that started it", async () => {
+  it("is really gone after a kill, not only the tsx that started it", async () => {
     const lock = join(tempDir(), "crew.lock");
     const script = `require("fs").writeFileSync(${JSON.stringify(lock)}, JSON.stringify({ pid: process.pid, startedAt: "${AT}" })); setInterval(() => {}, 1000)`;
-    const crew = startCrewProcess(["exec", "node", "-e", script], lock);
+    const crew = startCrewProcess([TSX_CLI, "-e", script], lock);
     await until(() => existsSync(lock) && readFileSync(lock, "utf8").endsWith("}"));
     const { pid } = JSON.parse(readFileSync(lock, "utf8")) as { pid: number };
     expect(crew.exitCode()).toBeUndefined();
@@ -55,7 +56,7 @@ describe("the crew as a child process", () => {
   }, 20_000);
 
   it("passes on the exit code of a run that ends by itself", async () => {
-    const crew = startCrewProcess(["exec", "node", "-e", "process.exit(0)"], join(tempDir(), "crew.lock"));
+    const crew = startCrewProcess([TSX_CLI, "-e", "process.exit(0)"], join(tempDir(), "crew.lock"));
     await until(() => crew.exitCode() !== undefined);
     expect(crew.exitCode()).toBe(0);
   }, 20_000);

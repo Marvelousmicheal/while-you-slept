@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { readLockOwner } from "../run/runLock.js";
 import { isAlive } from "../util/processes.js";
 import { sleep } from "../util/time.js";
@@ -7,9 +9,11 @@ import { completeLines, parseLogText, type LogEntry } from "../watch/logEntries.
 import type { CrewProcess } from "./killLoop.js";
 
 const DEATH_WAIT_MS = 10_000;
+export const TSX_CLI = createRequire(import.meta.url).resolve("tsx/cli");
+export const CREW_CLI = fileURLToPath(new URL("../cli.ts", import.meta.url));
 
 export function crewArgs(target: string, noPr: boolean): string[] {
-  return ["crew", "run", "--target", target, ...(noPr ? ["--no-pr"] : []), "--wait-for-reset"];
+  return [TSX_CLI, CREW_CLI, "run", "--target", target, ...(noPr ? ["--no-pr"] : []), "--wait-for-reset"];
 }
 
 function signalKill(pid: number): void {
@@ -21,11 +25,11 @@ function signalKill(pid: number): void {
 }
 
 /**
- * Runs in its own process group, so one signal takes pnpm, tsx and the crew at once. The crew's builds,
+ * Runs in its own process group, so one signal takes tsx and the crew at once. The crew's builds,
  * servers and Tirion runs have groups of their own and live on: the next start has to deal with them.
  */
-export function startCrewProcess(args: readonly string[], lockPath: string): CrewProcess {
-  const child = spawn("pnpm", [...args], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+export function startCrewProcess(nodeArgs: readonly string[], lockPath: string): CrewProcess {
+  const child = spawn(process.execPath, [...nodeArgs], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
   let exitCode: number | null | undefined;
   child.once("exit", (code) => {
     exitCode = code;
