@@ -1,5 +1,6 @@
 import { IMPACTS, type Issue, type IssueState } from "../../ledger/schema.js";
 import { groupProblems } from "../../ledger/problems.js";
+import { wasCutOff } from "../../ledger/transitions.js";
 import { stableId } from "../../util/hash.js";
 import { trimBothOf, trimEndOf } from "../../util/text.js";
 import { FIX_BRANCH_PREFIX } from "../../vcs/git.js";
@@ -55,6 +56,10 @@ export function groupAttempts(group: IssueGroup): number {
 /** A fix found on the branch takes the place of a first attempt. */
 export function fixesTried(group: IssueGroup): number {
   return groupAttempts(group) + (group.issues.some((issue) => issue.existingFix) ? 1 : 0);
+}
+
+export function isInterrupted(group: IssueGroup): boolean {
+  return group.issues.some((issue) => wasCutOff(issue));
 }
 
 export function groupRules(group: IssueGroup): string[] {

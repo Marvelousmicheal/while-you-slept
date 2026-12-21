@@ -18,7 +18,7 @@ export class FakeRepo {
   readonly prs: FakePr[] = [];
   current = "main";
   dirty = "";
-  stashes = 0;
+  readonly stashes: string[] = [];
   ghError = "";
   fetchError = "";
   originUrl = "https://github.com/me/site.git";
@@ -67,7 +67,7 @@ export class FakeRepo {
       fetch: () => (this.fetchError ? fail(this.fetchError) : ok()),
       branch: () => this.createBranch(rest.slice(-2)),
       "for-each-ref": () => ok([...this.heads.keys()].filter((name) => `refs/heads/${name}`.startsWith(rest.at(-1) ?? "")).join("\n")),
-      stash: () => this.stash(),
+      stash: () => this.stash(rest.at(-1) ?? ""),
       "ls-remote": () => this.lsRemote(rest.at(-1) ?? ""),
       remote: () => ok(this.originUrl),
       push: () => this.push(rest.at(-1) ?? ""),
@@ -126,8 +126,8 @@ export class FakeRepo {
     return ok();
   }
 
-  private stash(): FileResult {
-    this.stashes += 1;
+  private stash(message: string): FileResult {
+    this.stashes.push(message);
     this.dirty = "";
     return ok();
   }

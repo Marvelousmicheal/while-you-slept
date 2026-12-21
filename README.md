@@ -60,7 +60,7 @@ pnpm crew plug-test --kills 2          # plus two at random moments
 pnpm crew plug-test --allow-prs        # the restarted runs may push and open PRs
 ```
 
-This runs the real crew and kills it with `SIGKILL` during the audit, while Tirion is running and during the Gatekeeper's build or re-audit. It restarts the crew after each kill, lets the last run finish, then checks that nothing was lost or done twice. The kills, the resumes and the result of each check go to `runs/<date>/plug-test.md`, and the command exits with 1 if any check fails.
+This runs the real crew and kills it with `SIGKILL` during the audit, while Tirion is running and during the Gatekeeper's build or re-audit. A Tirion attempt that a kill cuts off does not count: the next start stashes its partial edits (`fixer.partial_stashed`), marks it `interrupted` in the ledger and tries again from the branch's last commit. The test restarts the crew after each kill, lets the last run finish, then checks that nothing was lost or done twice. The kills, the resumes and the result of each check go to `runs/<date>/plug-test.md`, and the command exits with 1 if any check fails.
 
 It needs a run that has not audited the site yet, and at least one issue group without an earlier fix branch or pull request: the Fixer takes those over without starting Tirion, so there would be no Tirion run to kill.
 

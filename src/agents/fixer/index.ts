@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 import { resolveFixScope } from "../../config/fixScope.js";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
-import { moveIssues } from "../../ledger/transitions.js";
+import type { Ledger } from "../../ledger/schema.js";
+import { moveIssues, recordInterruption } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import { fixerDir } from "../../run/runDir.js";
 import type { FileRunner } from "../../util/runFile.js";
@@ -12,7 +13,7 @@ import { BASE_BRANCH, checkout, commitAll, commitsAhead, currentBranch, ensureBr
 import { fixerCommand, isLaunchRefusal, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
 import { existingFixCommits } from "./existingFix.js";
 import { checkExistingPr } from "./existingPr.js";
-import { fixesTried, groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
+import { fixesTried, groupAttempts, groupIssues, groupRules, isInterrupted, type IssueGroup } from "./group.js";
 import { buildTask } from "./task.js";
 import type { SubagentOutcome, TirionRunner } from "./tirion.js";
 import { parseResetTime } from "./usageReset.js";
@@ -130,30 +131,55 @@ async function putBack(deps: FixerDeps, group: IssueGroup, outcome: DeferredOutc
   await park(deps, group, outcome.kind === "usage_limit" ? "usage-limited attempt" : "unlaunched attempt");
 }
 
+/** Safe to repeat: the stash comes first, so a kill in between leaves the group interrupted with a clean branch. */
+async function recoverInterrupted(deps: FixerDeps, group: IssueGroup): Promise<void> {
+  const { branch } = group;
+  if (await stashChanges(repoOf(deps), `${branch}: partial edits from an interrupted attempt`)) {
+    deps.log.info("fixer.partial_stashed", { message: `${branch}: kept the partial edits of an interrupted attempt in git stash`, branch });
+  }
+  await deps.ledger.update((draft) => recordInterruption(draft, ids(group), now()));
+  deps.log.info("fixer.attempt_interrupted", { message: `${branch}: the last attempt was cut off and does not count`, branch });
+}
+
+function assignFound(draft: Ledger, group: IssueGroup): void {
+  const found = draft.issues.filter((issue) => issue.state === "found").map((issue) => issue.id);
+  moveIssues(draft, ids(group).filter((id) => found.includes(id)), "assigned", now());
+}
+
 async function handOverExistingFix(deps: FixerDeps, group: IssueGroup): Promise<boolean> {
   const commits = await existingFixCommits(deps, group.branch);
   if (commits.length === 0) return false;
   deps.log.info("fixer.existing_fix", { message: `${group.branch}: already has a fix (${commits.join("; ")}); checking it without running Tirion`, branch: group.branch, commits });
   await deps.ledger.update((draft) => {
-    // Through `assigned`, which gives back the attempt of a Tirion run that was cut off.
-    moveIssues(draft, ids(group), "assigned", now(), { branch: group.branch });
+    assignFound(draft, group);
     const attempted = draft.issues.some((issue) => ids(group).includes(issue.id) && issue.attempts > 0);
-    moveIssues(draft, ids(group), "verifying", now(), { reason: null, existingFix: !attempted });
+    moveIssues(draft, ids(group), "verifying", now(), { branch: group.branch, reason: null, existingFix: !attempted });
   });
   return true;
+}
+
+/** Keeps a kill before the next attempt from passing this one off as interrupted. */
+function recordFailure(draft: Ledger, failed: readonly string[], reason: string): void {
+  for (const issue of draft.issues) if (failed.includes(issue.id)) issue.reason = reason;
+}
+
+/** The interrupted group goes first, since its edits would keep any other group from switching branches. */
+function openGroups(deps: FixerDeps): IssueGroup[] {
+  const groups = groupIssues(deps.ledger.snapshot().issues, deps.target.name);
+  return groups.sort((a, b) => Number(isInterrupted(b)) - Number(isInterrupted(a)));
 }
 
 /** With a `previousFailure` the branch's fix is known to fall short, so Tirion always runs. */
 export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
   await restoreGenerated(repoOf(deps), deps.target, deps.log);
   await assertCleanFor(repoOf(deps), start.branch);
+  if (isInterrupted(start)) await recoverInterrupted(deps, start);
   if (previousFailure === undefined && (await handOverExistingFix(deps, start))) return { kind: "ready" };
   let group = start;
   let failure = previousFailure;
   for (;;) {
     await deps.ledger.update((draft) => {
-      const found = draft.issues.filter((issue) => issue.state === "found").map((issue) => issue.id);
-      moveIssues(draft, ids(group).filter((id) => found.includes(id)), "assigned", now(), { branch: group.branch });
+      assignFound(draft, group);
       moveIssues(draft, ids(group), "fixing", now(), { branch: group.branch, reason: null });
     });
     group = refreshGroup(deps, group);
@@ -173,13 +199,14 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
       return outcome;
     }
     failure = outcome.reason;
+    await deps.ledger.update((draft) => recordFailure(draft, ids(group), outcome.reason));
   }
 }
 
 /** A launch refusal tries no fix, so it does not count against `maxFixes` and the next group gets its place. */
 export async function runFixer(deps: FixerDeps): Promise<FixerHandoff> {
   const { target, log } = deps;
-  const groups = groupIssues(deps.ledger.snapshot().issues, target.name);
+  const groups = openGroups(deps);
   const limit = Math.min(deps.maxFixes ?? groups.length, groups.length);
   const handoff: FixerHandoff = { role: "fixer", target: target.name, groupsReady: 0, groupsFailed: 0, groupsLeft: groups.length, prsFound: 0, usageLimited: false, skipped: limit === 0 };
   if (limit === 0) {

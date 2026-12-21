@@ -15,7 +15,7 @@ const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
   found: ["assigned", "needs_human", "pr_opened"],
   // Straight to verifying when the group's branch already holds a fix.
   assigned: ["fixing", "verifying", "needs_human", "pr_opened"],
-  // Back to assigned when Tirion hit a usage limit or never started: the fix was never tried.
+  // Back to assigned when Tirion hit a usage limit, never started or was cut off by a kill: the fix was never tried.
   // A failed Tirion run is tried again (fixing -> fixing) until the attempts run out.
   fixing: ["fixing", "verifying", "assigned", "needs_human", "pr_opened"],
   // The Gatekeeper may send an issue back to the Fixer once.
@@ -89,6 +89,21 @@ export function moveIssues(
     const moved = issue.state === to && to !== "fixing" ? issue : transitionIssue(issue, to, at, fields.reason ?? undefined);
     return { ...moved, ...fields };
   });
+}
+
+/** A failed attempt leaves its reason, so `fixing` without one means the crew was killed before the attempt ended. */
+export function wasCutOff(issue: Issue): boolean {
+  return issue.state === "fixing" && issue.reason === null;
+}
+
+function interruptAttempt(issue: Issue, at: string): Issue {
+  const moved = transitionIssue(issue, "assigned", at, "the attempt was interrupted when the crew was stopped");
+  return { ...moved, history: [...issue.history, { state: "assigned", at, interrupted: true }] };
+}
+
+/** The move to `assigned` gives the attempt back. */
+export function recordInterruption(draft: Ledger, ids: readonly string[], at: string): void {
+  draft.issues = draft.issues.map((issue) => (ids.includes(issue.id) && wasCutOff(issue) ? interruptAttempt(issue, at) : issue));
 }
 
 export function issueId(candidate: IssueCandidate): string {

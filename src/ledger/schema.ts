@@ -46,7 +46,7 @@ export const issueSchema = z.object({
   attempts: z.number().int().nonnegative(),
   existingFix: z.boolean().default(false),
   reason: z.string().nullable(),
-  history: z.array(z.object({ state: issueStateSchema, at: z.string() })),
+  history: z.array(z.object({ state: issueStateSchema, at: z.string(), interrupted: z.literal(true).optional() })),
 });
 
 export const checkResultSchema = z.object({

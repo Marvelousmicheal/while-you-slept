@@ -12,7 +12,7 @@ async function commitsFromFork(deps: FixerDeps, repo: Git, branch: string): Prom
 
 export async function existingFixCommits(deps: FixerDeps, branch: string): Promise<string[]> {
   const repo: Git = { run: deps.run, cwd: deps.target.folder };
-  // Uncommitted changes are an attempt that was cut off, which Tirion still has to finish.
+  // An interrupted attempt's changes are stashed by now, so these belong to a failed one, which Tirion still has to finish.
   if ((await status(repo)) !== "") return [];
   if (await branchExists(repo, branch)) return commitsAhead(repo, branch);
   try {

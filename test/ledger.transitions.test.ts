@@ -5,6 +5,7 @@ import {
   canTransition,
   emptyTargetRecord,
   issueId,
+  recordInterruption,
   transitionIssue,
   upsertIssue,
 } from "../src/ledger/transitions.js";
@@ -52,6 +53,31 @@ describe("issue transitions", () => {
   it("keeps the reason given for needs_human", () => {
     const issue = transitionIssue(foundIssue(), "needs_human", AT, "no source file");
     expect(issue.reason).toBe("no source file");
+  });
+});
+
+describe("recordInterruption", () => {
+  function fixingLedger(reason: string | null) {
+    const ledger = newLedger("r", AT);
+    const fixing = transitionIssue(transitionIssue(foundIssue(), "assigned", AT), "fixing", AT);
+    ledger.issues = [{ ...fixing, reason }];
+    return ledger;
+  }
+
+  it("gives the attempt back and marks it in the history", () => {
+    const ledger = fixingLedger(null);
+    recordInterruption(ledger, ledger.issues.map((issue) => issue.id), AT);
+    expect(ledger.issues[0]).toMatchObject({ state: "assigned", attempts: 0, reason: expect.stringContaining("interrupted") as unknown });
+    expect(ledger.issues[0]?.history.at(-1)).toEqual({ state: "assigned", at: AT, interrupted: true });
+  });
+
+  it("leaves a failed attempt and other issues alone", () => {
+    const failed = fixingLedger("Tirion timed out");
+    recordInterruption(failed, failed.issues.map((issue) => issue.id), AT);
+    expect(failed.issues[0]).toMatchObject({ state: "fixing", attempts: 1 });
+    const other = fixingLedger(null);
+    recordInterruption(other, [], AT);
+    expect(other.issues[0]).toMatchObject({ state: "fixing", attempts: 1 });
   });
 });
 
