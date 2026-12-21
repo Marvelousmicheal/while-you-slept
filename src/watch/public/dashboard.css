@@ -256,10 +256,13 @@ h1 {
   line-height: 1.4;
 }
 
+/* A wrapped item starts at the left edge, so its separator falls outside the box and is clipped. */
 .run-meta {
+  --sep-space: calc(2 * var(--s1) + 0.3em);
   display: flex;
   flex-wrap: wrap;
-  gap: 4px var(--s1);
+  gap: 4px var(--sep-space);
+  overflow: hidden;
   margin-top: 4px;
   color: var(--muted);
   font-size: var(--fs-13);
@@ -269,7 +272,15 @@ h1 {
   color: var(--text);
 }
 
+.run-detail {
+  position: relative;
+}
+
 .sep {
+  position: absolute;
+  right: 100%;
+  width: var(--sep-space);
+  text-align: center;
   color: var(--faint);
 }
 
