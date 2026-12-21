@@ -58,6 +58,7 @@ export class RunReader {
   private files: RunFiles = { screenshots: {}, reportAvailable: false };
   private recentEntries: LogEntry[] = [];
   private markers: TimelineMarker[] = [];
+  private lastLogAt: string | null = null;
   logUpdatedAt: string | null = null;
 
   constructor(
@@ -68,13 +69,15 @@ export class RunReader {
   async refresh(): Promise<LogEntry[]> {
     const [entries] = await Promise.all([this.readNewLogLines(), this.refreshLedger(), this.refreshFiles()]);
     this.recentEntries = [...this.recentEntries, ...entries].slice(-this.keepEntries);
+    this.lastLogAt = entries.at(-1)?.ts ?? this.lastLogAt;
     const markers = entries.map((entry) => timelineMarker(entry)).filter((m): m is TimelineMarker => m !== undefined);
     this.markers = [...this.markers, ...markers].slice(-MAX_MARKERS);
     return entries;
   }
 
   view(now: number = Date.now()): DashboardView {
-    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt: this.logUpdatedAt, now, logMarkers: this.markers });
+    const { logUpdatedAt, lastLogAt, markers: logMarkers } = this;
+    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt, lastLogAt, now, logMarkers });
   }
 
   recent(): LogEntry[] {

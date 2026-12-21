@@ -1,4 +1,5 @@
 // Read-only: it never sends anything back. Text always goes into the page as text, never as HTML.
+import { clockText, groupMarkers, timelineAxis, timeOfDay } from "./model.js";
 
 const PROBLEM_COLUMNS = [
   ["found", "Found"],
@@ -15,6 +16,7 @@ const STEP_STATES = { done: "Done", current: "In progress", skipped: "Skipped", 
 const ROW_LABELS = { resume: "Resume", handoff: "Handoff" };
 const ANNOUNCE_EVERY_MS = 15_000;
 const MAX_LOG_ROWS = 300;
+const MAX_TIP_ROWS = 6;
 const NUMBER_TWEEN_MS = 500;
 const FLIP_MS = 450;
 const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
@@ -82,20 +84,6 @@ function isWebUrl(url) {
   return typeof url === "string" && /^https?:\/\//.test(url);
 }
 
-function formatDuration(ms) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
-  return `${seconds}s`;
-}
-
-function timeOfDay(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
 function resetTime(iso) {
   const date = new Date(iso);
   const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -108,14 +96,6 @@ function runDateText(runId) {
   if (!match) return runId;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   return date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-}
-
-function isFinished(view) {
-  return view.status === "finished" && view.finishedAt !== null;
-}
-
-function runEnd(view) {
-  return isFinished(view) ? Date.parse(view.finishedAt) : Date.now();
 }
 
 function setNumber(node, to) {
@@ -137,18 +117,14 @@ function setNumber(node, to) {
 
 // Header and stat tiles ------------------------------------------------------------------------------
 
-function clockText(view) {
-  if (!view.startedAt) return "Waiting for the ledger";
-  const took = formatDuration(runEnd(view) - Date.parse(view.startedAt));
-  if (isFinished(view)) return `Finished at ${timeOfDay(view.finishedAt)}, took ${took}`;
-  return `Started ${timeOfDay(view.startedAt)} · Running ${took}`;
-}
-
 function renderHeader(view) {
   const date = byId("run-date");
   date.textContent = runDateText(view.runId);
   date.setAttribute("datetime", view.runId);
   byId("footer-run").textContent = view.runId;
+  byId("status").dataset.status = view.status;
+  byId("status-text").textContent = STATUS_LABELS[view.status];
+  renderClock(view);
   const report = byId("report-link");
   if (view.reportAvailable) {
     report.setAttribute("href", "/report");
@@ -187,25 +163,39 @@ function markerText(marker) {
   return marker.target ? `${marker.target}: ${marker.label}` : marker.label;
 }
 
-function markerItem(marker) {
-  return el("li", { tabindex: 0, "data-at": marker.at, "data-kind": marker.kind }, [
-    el("span", { className: `mark mark-${marker.kind}`, "aria-hidden": "true" }),
-    el("span", { className: "marker-tip" }, [
-      el("time", { datetime: marker.at, text: timeOfDay(marker.at) }),
-      markerText(marker),
-    ]),
-  ]);
+function tipRow(marker) {
+  return el("span", { className: "tip-row" }, [el("time", { datetime: marker.at, text: timeOfDay(marker.at) }), " ", markerText(marker)]);
 }
 
-function positionMarkers(view) {
+function markerTip(markers) {
+  const rows = markers.slice(0, MAX_TIP_ROWS).map((marker) => tipRow(marker));
+  const more = markers.length - rows.length;
+  if (more > 0) rows.push(el("span", { className: "tip-row", text: `and ${plural(more, "more event")}` }));
+  return el("span", { className: "marker-tip" }, rows);
+}
+
+function markerItem({ kind, markers }) {
+  const merged = markers.length > 1;
+  const mark = merged
+    ? el("span", { className: "mark-count", "aria-hidden": "true", text: markers.length })
+    : el("span", { className: `mark mark-${kind}`, "aria-hidden": "true" });
+  const heading = merged ? [hidden(`${plural(markers.length, "event")}: `)] : [];
+  return el("li", { tabindex: 0, "data-kind": kind }, [mark, ...heading, markerTip(markers)]);
+}
+
+/** Rebuilds the markers only when the groups change, and then keeps the focus on the same place in the list. */
+function placeMarkers(view) {
   if (!view?.startedAt) return;
-  const start = Date.parse(view.startedAt);
-  const span = Math.max(runEnd(view) - start, 1);
-  for (const item of byId("timeline-markers").children) {
-    const pct = Math.min(100, Math.max(0, ((Date.parse(item.dataset.at) - start) / span) * 100));
-    item.style.left = `${pct}%`;
-    item.dataset.edge = pct < 12 ? "start" : pct > 88 ? "end" : "middle";
+  const list = byId("timeline-markers");
+  const groups = groupMarkers(view.timeline, timelineAxis(view, Date.now()), list.clientWidth);
+  const key = JSON.stringify(groups.map((group) => group.markers));
+  if (key !== app.timelineKey) {
+    app.timelineKey = key;
+    const focused = [...list.children].indexOf(document.activeElement);
+    list.replaceChildren(...groups.map((group) => markerItem(group)));
+    if (focused >= 0) list.children[Math.min(focused, groups.length - 1)]?.focus();
   }
+  for (const [i, { share }] of groups.entries()) list.children[i].style.setProperty("--share", String(share));
 }
 
 function renderTimeline(view) {
@@ -213,14 +203,10 @@ function renderTimeline(view) {
   panel.dataset.empty = String(!view.startedAt);
   panel.dataset.status = view.status;
   if (!view.startedAt) return;
-  byId("timeline-start").textContent = `Started ${timeOfDay(view.startedAt)}`;
-  byId("timeline-end").textContent = isFinished(view) ? `Finished ${timeOfDay(view.finishedAt)}` : "Now";
-  const key = JSON.stringify(view.timeline);
-  if (key !== app.timelineKey) {
-    app.timelineKey = key;
-    byId("timeline-markers").replaceChildren(...view.timeline.map((marker) => markerItem(marker)));
-  }
-  positionMarkers(view);
+  const { startLabel, endLabel } = timelineAxis(view, Date.now());
+  byId("timeline-start").textContent = startLabel;
+  byId("timeline-end").textContent = endLabel;
+  placeMarkers(view);
 }
 
 // Target cards ---------------------------------------------------------------------------------------
@@ -506,13 +492,15 @@ function flushAnnouncement() {
 
 // Wiring ---------------------------------------------------------------------------------------------
 
+function renderClock(view) {
+  byId("run-clock").textContent = clockText(view, Date.now());
+}
+
+/** Only a live run counts up; any other state stays as it was drawn. */
 function tick() {
-  const view = app.view;
-  if (view) {
-    byId("run-clock").textContent = clockText(view);
-    byId("status").dataset.status = view.status;
-    byId("status-text").textContent = STATUS_LABELS[view.status];
-    if (!isFinished(view)) positionMarkers(view);
+  if (app.view?.status === "live") {
+    renderClock(app.view);
+    placeMarkers(app.view);
   }
   flushAnnouncement();
 }
@@ -562,6 +550,7 @@ function setUp() {
   ensureColumns();
   keepKeyboardScrollable(byId("board"));
   keepKeyboardScrollable(byId("log-panel"));
+  new ResizeObserver(() => placeMarkers(app.view)).observe(byId("timeline-markers"));
   setInterval(tick, 1000);
   connect();
 }

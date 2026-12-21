@@ -187,6 +187,17 @@ describe("dashboard view", () => {
     expect(viewAfter(0, over)).toEqual({ status: "live", waitingForResetAt: null });
   });
 
+  it("gives the time of the last event once the run is no longer live", () => {
+    const ledger = sampleLedger();
+    const lastLogAt = "2026-12-17T22:02:17.000Z";
+    const viewAt = (now: string) => buildView("r", ledger, NO_FILES, { logUpdatedAt: lastLogAt, lastLogAt, now: Date.parse(now) });
+    expect(viewAt("2026-12-17T22:02:20.000Z")).toMatchObject({ status: "live", lastEventAt: null });
+    expect(viewAt("2026-12-17T22:40:00.000Z")).toMatchObject({ status: "idle", lastEventAt: lastLogAt });
+    expect(buildView("r", ledger, NO_FILES, QUIET).lastEventAt).toBe(NOW);
+    ledger.resumes.push({ at: "2026-12-17T23:00:00.000Z", message: "resumed" });
+    expect(viewAt("2026-12-18T01:00:00.000Z").lastEventAt).toBe("2026-12-17T23:00:00.000Z");
+  });
+
   it("counts issues with a fix written as fixed, unless they ended with a human", () => {
     const ledger = sampleLedger();
     const through = (states: string[]) => states.map((state) => ({ state: state as "verifying", at: NOW }));
@@ -280,6 +291,7 @@ describe("RunReader", () => {
     appendFileSync(paths.log, `${two.slice(10)}${logLine("three")}`);
     expect((await reader.refresh()).map((e) => e.event)).toEqual(["two", "three"]);
     expect(reader.recent().map((e) => e.event)).toEqual(["two", "three"]);
+    expect(reader.view(Date.now() + 3_600_000).lastEventAt).toBe(NOW);
   });
 
   it("starts over when the log is replaced by a shorter file", async () => {

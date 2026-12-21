@@ -32,6 +32,7 @@ export const WAITING_WINDOW_MS = WAIT_HEARTBEAT_MS + LIVE_WINDOW_MS;
 export interface Activity {
   logUpdatedAt: string | null;
   now: number;
+  lastLogAt?: string | null;
   logMarkers?: readonly TimelineMarker[];
 }
 
@@ -85,6 +86,8 @@ export interface DashboardView {
   endedAt: string | null;
   status: RunStatus;
   finishedAt: string | null;
+  /** Null while the run is live, so a busy log does not resend the whole state for every line. */
+  lastEventAt: string | null;
   waitingForResetAt: string | null;
   resumes: number;
   summary: Summary;
@@ -147,6 +150,12 @@ export function runStatus(ledger: Ledger | undefined, activity: Activity): { sta
     return { status: "finished", finishedAt: latest(records.map((r) => r.finishedAt)) ?? logUpdatedAt };
   }
   return { status: "idle", finishedAt: null };
+}
+
+/** Uses times written by the crew, because copying a run folder changes the file times. */
+function lastEventAt(ledger: Ledger | undefined, activity: Activity): string | null {
+  const resumedAt = ledger?.resumes.map((resume) => resume.at) ?? [];
+  return latest([ledger?.startedAt ?? null, activity.lastLogAt ?? null, ...resumedAt]);
 }
 
 export function average(values: readonly (number | null)[]): number | null {
@@ -246,6 +255,7 @@ export function buildView(runId: string, ledger: Ledger | undefined, files: RunF
     startedAt: ledger?.startedAt ?? null,
     endedAt: ledger?.endedAt ?? null,
     ...run,
+    lastEventAt: run.status === "live" ? null : lastEventAt(ledger, activity),
     waitingForResetAt: run.status === "waiting" ? (ledger?.usageLimit?.resetsAt ?? null) : null,
     resumes: ledger?.resumes.length ?? 0,
     summary: summarize(targets, issues, problems),

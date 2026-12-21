@@ -101,6 +101,10 @@ describe("watch server", () => {
     expect(page.headers.get("content-security-policy")).toContain("default-src 'self'");
     expect(await page.text()).toContain("<h1>While You Slept</h1>");
 
+    for (const script of ["dashboard.js", "model.js"]) {
+      expect((await fetch(`${watch.url}${script}`)).headers.get("content-type"), script).toMatch(/text\/javascript/);
+    }
+
     const shot = await fetch(`${watch.url}screenshots/site/index.png`);
     expect(shot.headers.get("content-type")).toBe("image/png");
     expect(await shot.text()).toBe("png-bytes");
