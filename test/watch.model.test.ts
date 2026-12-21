@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineMarker } from "../src/watch/logEntries.js";
-import { clockText, groupMarkers, MARKER_GAP_PX, timelineAxis, timeOfDay, type RunTimes } from "../src/watch/public/model.js";
+import {
+  BOARD_COLUMNS,
+  boardColumn,
+  cardStateLabel,
+  clockText,
+  groupMarkers,
+  MARKER_GAP_PX,
+  moreCards,
+  timelineAxis,
+  timeOfDay,
+  type RunTimes,
+} from "../src/watch/public/model.js";
+import { ISSUE_STATES } from "../src/ledger/schema.js";
 
 const START = "2026-12-21T11:44:00.000Z";
 const END = "2026-12-21T11:46:17.000Z";
@@ -47,6 +59,28 @@ describe("timeline axis", () => {
   it("stretches to a marker that comes after the end time", () => {
     const view = { ...run("finished", { finishedAt: END }), timeline: [markerAt(200)] };
     expect(timelineAxis(view, MUCH_LATER).end).toBe(Date.parse(START) + 200_000);
+  });
+});
+
+describe("problem board", () => {
+  it("orders the columns by the flow and puts every state in exactly one", () => {
+    expect(BOARD_COLUMNS.map((column) => column.label)).toEqual(["Found", "Fixing", "Checking", "PR opened", "Needs a human"]);
+    expect(BOARD_COLUMNS.flatMap((column) => column.states).sort()).toEqual([...ISSUE_STATES].sort());
+  });
+
+  it("folds assigned into Found and verifying into Checking, and names the real state on the card", () => {
+    expect(ISSUE_STATES.map((state) => [state, boardColumn(state).label, cardStateLabel(state)])).toEqual([
+      ["found", "Found", null],
+      ["assigned", "Found", "Assigned"],
+      ["fixing", "Fixing", null],
+      ["verifying", "Checking", "Verifying"],
+      ["pr_opened", "PR opened", null],
+      ["needs_human", "Needs a human", null],
+    ]);
+  });
+
+  it("offers the rest only after six cards", () => {
+    expect([0, 6, 7, 20].map((total) => moreCards(total))).toEqual([0, 0, 1, 14]);
   });
 });
 

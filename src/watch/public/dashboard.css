@@ -104,6 +104,11 @@ time {
   border-radius: 4px;
 }
 
+/* Rows and cards set their own display, which would otherwise win over the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -143,10 +148,6 @@ main:focus {
   padding-inline: var(--s3);
 }
 
-.container-wide {
-  max-width: 1600px;
-}
-
 .section {
   padding-block: var(--s3);
 }
@@ -169,8 +170,7 @@ main:focus {
   color: var(--muted);
 }
 
-.section > .section-label,
-.section > .container > .section-label {
+.section > .section-label {
   margin-bottom: var(--s2);
 }
 
@@ -876,27 +876,38 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 
-/* Issue board ------------------------------------------------------------------------------------ */
+/* Problem board ---------------------------------------------------------------------------------- */
 
 .board {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(240px, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  align-items: start;
   gap: 12px;
-  overflow-x: auto;
-  padding-bottom: var(--s1);
-  scroll-snap-type: x proximity;
-  scrollbar-color: var(--surface-3) transparent;
 }
 
 .column {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  scroll-snap-align: start;
+}
+
+/* All five side by side, with more room for the columns that hold cards. */
+@media (min-width: 1024px) {
+  .board {
+    display: flex;
+  }
+
+  .column {
+    flex: 1 1 0;
+  }
+
+  .column:has(.issue) {
+    flex-grow: 1.35;
+  }
 }
 
 .column-head {
@@ -910,10 +921,6 @@ progress::-moz-progress-bar {
   font-weight: 600;
 }
 
-.column-head .mark {
-  margin-right: 2px;
-}
-
 .column-title {
   display: inline-flex;
   align-items: center;
@@ -921,23 +928,23 @@ progress::-moz-progress-bar {
 }
 
 .column-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--faint);
 }
 
-.column[data-state="fixing"] .column-dot,
-.column[data-state="verifying"] .column-dot,
-.column[data-state="assigned"] .column-dot {
+.column[data-column="fixing"] .column-dot,
+.column[data-column="checking"] .column-dot {
   background: var(--warn);
 }
 
-.column[data-state="pr_opened"] .column-dot {
+.column[data-column="pr_opened"] .column-dot {
   background: var(--ok);
 }
 
-.column[data-state="needs_human"] .column-dot {
+.column[data-column="needs_human"] .column-dot {
   background: var(--bad);
 }
 
@@ -956,17 +963,21 @@ progress::-moz-progress-bar {
   display: flex;
   flex-direction: column;
   gap: var(--s1);
-  padding: 10px;
-  min-height: 64px;
+  padding: 12px;
+}
+
+.column-list:empty,
+.column-list:not(:empty) + .column-empty {
+  display: none;
 }
 
 .column-empty {
-  padding: var(--s2) var(--s1);
-  text-align: center;
+  padding: 12px;
 }
 
-.column-list:not(:empty) + .column-empty {
-  display: none;
+.column-more {
+  justify-content: center;
+  margin: 0 12px 12px;
 }
 
 .issue {
@@ -1006,6 +1017,11 @@ progress::-moz-progress-bar {
 
 .chip-kind {
   text-transform: none;
+}
+
+.chip-state {
+  border-color: rgb(245 181 68 / 40%);
+  color: var(--accent);
 }
 
 .chip[data-impact="critical"],

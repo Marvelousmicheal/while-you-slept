@@ -3,6 +3,39 @@
 /** Closer markers than this would overlap: a merged marker is 20px wide. */
 export const MARKER_GAP_PX = 24;
 
+export const BOARD_COLUMNS = [
+  { id: "found", label: "Found", states: ["found", "assigned"] },
+  { id: "fixing", label: "Fixing", states: ["fixing"] },
+  { id: "checking", label: "Checking", states: ["verifying"] },
+  { id: "pr_opened", label: "PR opened", states: ["pr_opened"] },
+  { id: "needs_human", label: "Needs a human", states: ["needs_human"] },
+];
+
+export const STATE_LABELS = {
+  found: "Found",
+  assigned: "Assigned",
+  fixing: "Fixing",
+  verifying: "Verifying",
+  pr_opened: "PR opened",
+  needs_human: "Needs a human",
+};
+
+export const CARDS_SHOWN = 6;
+
+export function boardColumn(state) {
+  return BOARD_COLUMNS.find((column) => column.states.includes(state));
+}
+
+/** The state a card must name itself, because its column's heading says something else. */
+export function cardStateLabel(state) {
+  const label = STATE_LABELS[state];
+  return label === boardColumn(state).label ? null : label;
+}
+
+export function moreCards(total) {
+  return Math.max(0, total - CARDS_SHOWN);
+}
+
 export function formatDuration(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(total / 3600);

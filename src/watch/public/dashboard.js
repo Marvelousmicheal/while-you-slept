@@ -1,15 +1,17 @@
 // Read-only: it never sends anything back. Text always goes into the page as text, never as HTML.
-import { clockText, groupMarkers, timelineAxis, timeOfDay } from "./model.js";
+import {
+  BOARD_COLUMNS,
+  boardColumn,
+  CARDS_SHOWN,
+  cardStateLabel,
+  clockText,
+  groupMarkers,
+  moreCards,
+  STATE_LABELS,
+  timelineAxis,
+  timeOfDay,
+} from "./model.js";
 
-const PROBLEM_COLUMNS = [
-  ["found", "Found"],
-  ["assigned", "Assigned"],
-  ["fixing", "Fixing"],
-  ["verifying", "Verifying"],
-  ["pr_opened", "PR opened"],
-  ["needs_human", "Needs a human"],
-];
-const COLUMN_LABELS = new Map(PROBLEM_COLUMNS);
 const STATUS_LABELS = { live: "Live", waiting: "Waiting", idle: "Idle", finished: "Finished" };
 const STEP_LABELS = { scouting: "Scout", auditing: "Audit", fixing: "Fix", verifying: "Verify", done: "Done" };
 const STEP_STATES = { done: "Done", current: "In progress", skipped: "Skipped", pending: "Pending" };
@@ -295,23 +297,45 @@ function renderTargets(view) {
 function ensureColumns() {
   if (app.columns.size > 0) return;
   const board = byId("board");
-  for (const [state, label] of PROBLEM_COLUMNS) {
-    const headingId = `column-${state}`;
+  for (const { id, label } of BOARD_COLUMNS) {
+    const headingId = `column-${id}`;
+    const listId = `${headingId}-cards`;
     const count = el("span", { className: "count num", text: "0" });
-    const list = el("ul", { className: "column-list", "aria-labelledby": headingId });
+    const list = el("ul", { id: listId, className: "column-list", "aria-labelledby": headingId });
+    const more = el("button", { type: "button", className: "button column-more", "aria-expanded": "false", "aria-controls": listId, hidden: true });
+    const column = { label, list, count, more, expanded: false };
+    more.addEventListener("click", () => {
+      column.expanded = !column.expanded;
+      showCards(column);
+    });
     const heading = el("h3", { id: headingId, className: "column-head" }, [
       el("span", { className: "column-title" }, [el("span", { className: "column-dot", "aria-hidden": "true" }), label]),
       hidden(", "),
       count,
       hidden(" problems"),
     ]);
-    board.append(el("div", { className: "column", "data-state": state }, [heading, list, el("p", { className: "empty column-empty", text: "Nothing here yet" })]));
-    app.columns.set(state, { list, count });
+    board.append(el("div", { className: "column", "data-column": id }, [heading, list, el("p", { className: "empty column-empty", text: "None" }), more]));
+    app.columns.set(id, column);
   }
+}
+
+function showCards({ label, list, count, more, expanded }) {
+  const cards = [...list.children];
+  const extra = moreCards(cards.length);
+  count.textContent = formatCount(cards.length);
+  for (const [i, card] of cards.entries()) card.hidden = !expanded && i >= CARDS_SHOWN;
+  more.hidden = extra === 0;
+  more.setAttribute("aria-expanded", String(expanded));
+  more.replaceChildren(expanded ? "Show fewer" : `Show ${formatCount(extra)} more`, hidden(` in ${label}`));
 }
 
 function kindChip(kind) {
   return el("span", { className: "chip chip-kind" }, [hidden("Kind: "), kind === "seo" ? "SEO" : "a11y"]);
+}
+
+function stateChip(state) {
+  const label = cardStateLabel(state);
+  return label ? [el("span", { className: "chip chip-state" }, [hidden("State: "), label])] : [];
 }
 
 function problemTitle(problem) {
@@ -329,6 +353,7 @@ function problemCard(problem, key) {
     el("p", { className: "chips" }, [
       el("span", { className: "chip", "data-impact": problem.impact }, [hidden("Impact: "), problem.impact]),
       ...problem.kinds.map((kind) => kindChip(kind)),
+      ...stateChip(problem.state),
       el("span", { className: "issue-target", text: problem.target }),
     ]),
     el("p", { className: "issue-title", text: problemTitle(problem) }),
@@ -341,7 +366,7 @@ function problemCard(problem, key) {
   return card;
 }
 
-/** Unchanged cards stay in place so focus and the FLIP animation are not disturbed. */
+/** Unchanged cards stay in place so focus and the FLIP animation are not disturbed. A moved card goes first, so the cap never hides it. */
 function placeProblem(problem) {
   const key = JSON.stringify(problem);
   const previous = app.cards.get(problem.id);
@@ -349,12 +374,13 @@ function placeProblem(problem) {
   const card = problemCard(problem, key);
   const hadFocus = previous?.contains(document.activeElement) ?? false;
   const moved = previous !== undefined && previous.dataset.state !== problem.state;
-  if (moved) app.pending.moves.push(`${problemTitle(problem)} on ${problem.target} moved to ${COLUMN_LABELS.get(problem.state)}.`);
-  if (previous && !moved) previous.replaceWith(card);
-  else {
-    previous?.remove();
-    app.columns.get(problem.state)?.list.append(card);
-  }
+  if (moved) app.pending.moves.push(`${problemTitle(problem)} on ${problem.target} moved to ${STATE_LABELS[problem.state]}.`);
+  const { list } = app.columns.get(boardColumn(problem.state).id);
+  if (previous?.parentElement === list) previous.replaceWith(card);
+  else if (previous) {
+    previous.remove();
+    list.prepend(card);
+  } else list.append(card);
   app.cards.set(problem.id, card);
   if (hadFocus) card.querySelector("a")?.focus();
   return moved ? problem.id : null;
@@ -367,6 +393,7 @@ function slideMoved(before, ids) {
     const first = before.get(id);
     if (!card || !first) continue;
     const last = card.getBoundingClientRect();
+    if (first.width === 0 || last.width === 0) continue;
     const dx = first.left - last.left;
     const dy = first.top - last.top;
     if (dx === 0 && dy === 0) continue;
@@ -384,7 +411,7 @@ function renderBoard(problems) {
     app.cards.delete(id);
   }
   const moved = problems.map((problem) => placeProblem(problem)).filter((id) => id !== null);
-  for (const { list, count } of app.columns.values()) count.textContent = String(list.children.length);
+  for (const column of app.columns.values()) showCards(column);
   slideMoved(before, moved);
 }
 
@@ -548,7 +575,6 @@ function setUp() {
   });
   byId("agent-filter").addEventListener("change", applyFilter);
   ensureColumns();
-  keepKeyboardScrollable(byId("board"));
   keepKeyboardScrollable(byId("log-panel"));
   new ResizeObserver(() => placeMarkers(app.view)).observe(byId("timeline-markers"));
   setInterval(tick, 1000);

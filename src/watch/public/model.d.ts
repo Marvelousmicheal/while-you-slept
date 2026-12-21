@@ -1,3 +1,4 @@
+import type { IssueState } from "../../ledger/schema.js";
 import type { TimelineMarker } from "../logEntries.js";
 import type { DashboardView } from "../view.js";
 
@@ -16,7 +17,19 @@ export interface MarkerGroup {
   markers: TimelineMarker[];
 }
 
+export interface BoardColumn {
+  id: string;
+  label: string;
+  states: IssueState[];
+}
+
 export const MARKER_GAP_PX: number;
+export const BOARD_COLUMNS: readonly BoardColumn[];
+export const STATE_LABELS: Readonly<Record<IssueState, string>>;
+export const CARDS_SHOWN: number;
+export function boardColumn(state: IssueState): BoardColumn;
+export function cardStateLabel(state: IssueState): string | null;
+export function moreCards(total: number): number;
 export function formatDuration(ms: number): string;
 export function timeOfDay(time: string | number): string;
 export function runEnd(view: RunTimes, now: number): number;
