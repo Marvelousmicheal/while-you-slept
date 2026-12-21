@@ -6,6 +6,8 @@ const config: CrewConfigInput = {
   pageCap: 40,
   fixesPerTurn: 1,
   waitForReset: false,
+  // theSVG's out/ alone is 3.7 GB.
+  minFreeDiskGb: 8,
   runsDir: "runs",
   timeouts: {
     installMs: 10 * 60_000,

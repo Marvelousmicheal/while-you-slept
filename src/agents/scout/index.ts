@@ -32,6 +32,7 @@ export interface ScoutDeps {
   run: FileRunner;
   exec: CommandRunner;
   output: OutputFile;
+  checkDisk(): Promise<void>;
   ensureSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
@@ -76,6 +77,7 @@ export async function ensureBuilt(deps: ScoutDeps): Promise<boolean> {
   const repo = repoOf(deps);
   await ensureOnCleanMain(deps);
   if (!existsSync(join(target.folder, "node_modules"))) {
+    await deps.checkDisk();
     await runStep("install", target.install, deps, config.timeouts.installMs);
   } else deps.log.info("install.skipped", { message: "node_modules present" });
   const freshness = decideFreshness({
@@ -89,6 +91,7 @@ export async function ensureBuilt(deps: ScoutDeps): Promise<boolean> {
     return false;
   }
   deps.log.info("build.stale", { message: freshness.reason, reason: freshness.reason });
+  await deps.checkDisk();
   const timeoutMs = target.buildTimeoutMs ?? config.timeouts.buildMs;
   await markedBuild(repo, () => withGeneratedRestored(repo, target, deps.log, () => runStep("build", target.build, deps, timeoutMs)), () => true);
   return true;

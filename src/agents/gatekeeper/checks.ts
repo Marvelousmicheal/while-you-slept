@@ -26,6 +26,7 @@ export interface CheckContext {
   run: FileRunner;
   exec: CommandRunner;
   output: OutputFile;
+  checkDisk(): Promise<void>;
   restartSite(): Promise<string>;
   browser(): Promise<Browser>;
 }
@@ -106,6 +107,7 @@ export function realChecks(ctx: CheckContext): GatekeeperChecks {
   const restoring = <T>(step: () => Promise<T>): Promise<T> => withGeneratedRestored(repo, ctx.target, ctx.log, step);
   return {
     rebuild: async () => {
+      await ctx.checkDisk();
       const timeoutMs = ctx.target.buildTimeoutMs ?? ctx.config.timeouts.buildMs;
       const build = await markedBuild(repo, () => restoring(() => runChecked(ctx, "build", ctx.target.build, timeoutMs)), (outcome) => outcome.ok);
       if (build.ok) baseUrl = await ctx.restartSite();

@@ -29,6 +29,7 @@ import { targetRecord } from "../ledger/transitions.js";
 import { Logger } from "../log/logger.js";
 import { OutputFile } from "../log/outputFile.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
+import { LowDiskError, assertFreeDisk } from "../util/disk.js";
 import { runCommand } from "../util/exec.js";
 import { fileRunner } from "../util/runFile.js";
 import { settleWithin } from "../util/timeout.js";
@@ -60,6 +61,7 @@ interface TurnState {
   maxFixes: number;
   fixesUsed: number;
   usageLimited: boolean;
+  lowDisk: boolean;
 }
 
 class TargetResources {
@@ -131,7 +133,19 @@ async function fixer(ctx: RunContext, target: TargetConfig, turn: TurnState): Pr
   return handoff;
 }
 
-function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: TargetResources): GatekeeperDeps {
+/** The turn remembers it, since Omega passes on only the text of a role's error. */
+function diskCheck(ctx: RunContext, target: TargetConfig, log: Logger, turn: TurnState): () => Promise<void> {
+  return async () => {
+    try {
+      await assertFreeDisk({ target: target.name, folder: target.folder, minGb: ctx.config.minFreeDiskGb, log });
+    } catch (error) {
+      turn.lowDisk = error instanceof LowDiskError;
+      throw error;
+    }
+  };
+}
+
+function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: TargetResources, turn: TurnState): GatekeeperDeps {
   const log = ctx.log.child({ agent: "gatekeeper", target: target.name });
   const { gatekeeper } = ctx.config;
   return {
@@ -143,6 +157,7 @@ function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: Target
     noPr: ctx.options.noPr,
     checks: realChecks({
       config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: fileRunner(ctx.config.timeouts), exec: runCommand, output: targetOutput(ctx, target),
+      checkDisk: diskCheck(ctx, target, log, turn),
       restartSite: () => resources.restartSite(),
       browser: () => resources.browser(),
     }),
@@ -161,6 +176,7 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
     run: fileRunner(ctx.config.timeouts),
     exec: runCommand,
     output: targetOutput(ctx, target),
+    checkDisk: diskCheck(ctx, target, ctx.log.child({ agent, target: target.name }), turn),
     ensureSite: () => resources.baseUrl(),
     browser: () => resources.browser(),
   });
@@ -169,7 +185,7 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
     auditor: () => runAuditor({ ...deps("auditor"), runDir: ctx.paths.dir }),
     fixer: () => fixer(ctx, target, turn),
     gatekeeper: async () => {
-      const handoff = await runGatekeeper(gatekeeperDeps(ctx, target, resources));
+      const handoff = await runGatekeeper(gatekeeperDeps(ctx, target, resources, turn));
       if (handoff.usageLimited) turn.usageLimited = true;
       return handoff;
     },
@@ -247,12 +263,15 @@ async function runTurnWorkflow(ctx: RunContext, target: TargetConfig, turn: Turn
 
 /** The server and browser are stopped after every turn, so the next target's turn starts with none running. */
 async function runTurn(ctx: RunContext, target: TargetConfig, turn: Turn): Promise<TurnOutcome> {
-  const state: TurnState = { maxFixes: turn.maxFixes, fixesUsed: 0, usageLimited: false };
+  const state: TurnState = { maxFixes: turn.maxFixes, fixesUsed: 0, usageLimited: false, lowDisk: false };
   const log = ctx.log.child({ agent: "scout", target: target.name });
   const resources = new TargetResources(target, ctx.config.timeouts, log, targetOutput(ctx, target));
   const detach = onInterrupt(ctx.log, () => resources.close());
   try {
     await runTurnWorkflow(ctx, target, turn, roles(ctx, target, resources, state));
+  } catch (error) {
+    // Low disk skips only this turn: space may be back by the target's next one.
+    if (!state.lowDisk) throw error;
   } finally {
     detach();
     await resources.close();

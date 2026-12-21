@@ -34,6 +34,7 @@ async function setup(overrides: Partial<TargetConfig>) {
     log: new Logger(logFile, {}, false),
     run: new FakeRepo().run,
     exec: runCommand,
+    checkDisk: () => Promise.resolve(),
     output: OutputFile.forTarget(join(dir, "servers"), "site"),
     browser: () => Promise.reject(new Error("no browser in unit tests")),
   };

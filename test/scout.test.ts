@@ -40,6 +40,7 @@ async function setup(buildCode = 0): Promise<Setup> {
       mkdirSync(join(folder, "build"), { recursive: true });
       return Promise.resolve({ code: buildCode, timedOut: false, tail: [] });
     },
+    checkDisk: () => Promise.resolve(),
     output: new OutputFile(join(dir, "servers", "site.log")),
     ensureSite: () => Promise.resolve(target.baseUrl),
     browser: () => Promise.reject(new Error("no browser in unit tests")),

@@ -98,6 +98,7 @@ async function checksFor(overrides: Partial<TargetConfig>, buildCode = 0) {
       return Promise.resolve({ code: buildCode, timedOut: false, tail: [] });
     },
     output: new OutputFile(join(dir, "servers", "site.log")),
+    checkDisk: () => Promise.resolve(),
     restartSite: () => Promise.resolve("http://localhost:1"),
     browser: () => Promise.reject(new Error("no browser in unit tests")),
   });

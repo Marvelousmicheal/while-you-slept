@@ -94,6 +94,7 @@ export const crewConfigSchema = z.object({
   fixScope: fixScopeSchema.default({}),
   fixesPerTurn: z.number().int().positive().default(1),
   waitForReset: z.boolean().default(false),
+  minFreeDiskGb: z.number().nonnegative().default(8),
   targets: z.array(targetSchema).min(1),
 });
 
