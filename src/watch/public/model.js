@@ -85,6 +85,11 @@ export function shortPath(path, max = 44) {
   return `${parts[0]}/…/${file}`;
 }
 
+/** The night's date from a run id, which has a number after it for a later run on the same date. */
+export function runDate(runId) {
+  return /^\d{4}-\d{2}-\d{2}/.exec(runId)?.[0] ?? runId;
+}
+
 export function minuteOf(iso) {
   return Math.floor(Date.parse(iso) / 60_000);
 }

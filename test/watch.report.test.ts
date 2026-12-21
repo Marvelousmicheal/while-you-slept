@@ -26,6 +26,7 @@ describe("report times", () => {
 
   it("shows the run's own date, whatever the time zone", () => {
     expect(longDate("2026-12-21")).toBe("Monday, December 21, 2026");
+    expect(longDate("2026-12-21-2")).toBe("Monday, December 21, 2026");
   });
 
   it("leaves dates, code and links alone", () => {
@@ -59,6 +60,12 @@ describe("report page", () => {
     expect(html).toContain('aria-label="Resumes"');
     expect(html).toContain('<th scope="col">Time</th><th scope="col">Where it resumed</th>');
     expect(html).toContain("<td>12:05 PM</td><td>Something &lt;else&gt;</td>");
+  });
+
+  it("shows the date of a second run on the same date", () => {
+    const html = reportPage("2026-12-21-2", "# Morning report: 2026-12-21-2\n\n- Resumes: none\n", ZONE);
+    expect(html).toContain("<title>Morning report, Monday, December 21, 2026");
+    expect(html).toContain("Morning report: Monday, December 21, 2026</h1>");
   });
 
   it("has no resume table when nothing was resumed", () => {

@@ -12,6 +12,7 @@ import {
   pagesText,
   prLabel,
   problemMeta,
+  runDate,
   shortPath,
   STATE_LABELS,
   storyParts,
@@ -106,9 +107,9 @@ function resetTime(iso) {
 }
 
 function runDateText(runId) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(runId);
-  if (!match) return runId;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const [year, month, day] = runDate(runId).split("-").map(Number);
+  if (!day) return runId;
+  const date = new Date(year, month - 1, day);
   return date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 }
 
@@ -134,7 +135,7 @@ function setNumber(node, to) {
 function renderHeader(view) {
   const date = byId("run-date");
   date.textContent = runDateText(view.runId);
-  date.setAttribute("datetime", view.runId);
+  date.setAttribute("datetime", runDate(view.runId));
   byId("footer-run").textContent = view.runId;
   byId("status").dataset.status = view.status;
   byId("status-text").textContent = STATUS_LABELS[view.status];

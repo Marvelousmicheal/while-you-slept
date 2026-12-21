@@ -12,8 +12,8 @@ const DEATH_WAIT_MS = 10_000;
 export const TSX_CLI = createRequire(import.meta.url).resolve("tsx/cli");
 export const CREW_CLI = fileURLToPath(new URL("../cli.ts", import.meta.url));
 
-export function crewArgs(target: string, noPr: boolean): string[] {
-  return [TSX_CLI, CREW_CLI, "run", "--target", target, ...(noPr ? ["--no-pr"] : []), "--wait-for-reset"];
+export function crewArgs(target: string, runId: string, noPr: boolean): string[] {
+  return [TSX_CLI, CREW_CLI, "run", "--target", target, "--run", runId, ...(noPr ? ["--no-pr"] : []), "--wait-for-reset"];
 }
 
 function signalKill(pid: number): void {

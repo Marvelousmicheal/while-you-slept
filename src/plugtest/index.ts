@@ -3,7 +3,7 @@ import { selectTargets } from "../config/load.js";
 import type { CrewConfig, TargetConfig } from "../config/schema.js";
 import { readLedger } from "../ledger/store.js";
 import { reached } from "../ledger/transitions.js";
-import { nextRunId } from "../run/orchestrator.js";
+import { plugTestRunId } from "../run/orchestrator.js";
 import { runPaths, type RunPaths } from "../run/runDir.js";
 import { readLockOwner } from "../run/runLock.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
@@ -57,7 +57,7 @@ async function runKills(deps: EvidenceDeps, options: PlugTestOptions): Promise<K
   const detach = killOnInterrupt(() => crew);
   try {
     return await killAndRestart({
-      startCrew: (restarted) => (crew = startCrewProcess(crewArgs(target.name, !(options.allowPrs && restarted)), paths.lock)),
+      startCrew: (restarted) => (crew = startCrewProcess(crewArgs(target.name, paths.runId, !(options.allowPrs && restarted)), paths.lock)),
       readNewEntries: followLog(paths.log),
       readLedger: () => readLedger(paths.ledger),
       planner: new KillPlanner(options.extraKills, Math.random),
@@ -79,7 +79,7 @@ function announce(invariants: readonly Invariant[], reportPath: string): number 
 export async function runPlugTest(config: CrewConfig, options: PlugTestOptions): Promise<number> {
   const [target] = selectTargets(config, options.target);
   if (!target) throw new Error(`No target named ${options.target}`);
-  const paths = runPaths(config.runsDir, nextRunId(config.runsDir));
+  const paths = runPaths(config.runsDir, plugTestRunId(config.runsDir));
   await assertCanStart(paths, target);
   const deps: EvidenceDeps = { config, target, paths, run: fileRunner(config.timeouts), allowPrs: options.allowPrs };
   const before = await readBaseline(deps);

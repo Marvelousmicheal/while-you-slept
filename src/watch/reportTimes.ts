@@ -1,3 +1,4 @@
+import { runDate } from "../run/runDir.js";
 import { inlineTokens } from "./inlineTokens.js";
 import { resumeLabel } from "./view.js";
 
@@ -23,7 +24,7 @@ export function clockTime(iso: string, timeZone?: string): string {
 }
 
 export function longDate(runId: string): string {
-  return new Date(`${runId}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" });
+  return new Date(`${runDate(runId)}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" });
 }
 
 /** Code and links stay as they are, so a time inside a branch name or an address is not changed. */

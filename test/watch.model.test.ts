@@ -13,6 +13,7 @@ import {
   pagesText,
   problemMeta,
   prLabel,
+  runDate,
   shortPath,
   storyParts,
   timelineAxis,
@@ -57,6 +58,12 @@ describe("header clock", () => {
   it("does not count while waiting, or before the ledger exists", () => {
     expect(clockText(run("waiting", { lastEventAt: END }), MUCH_LATER)).toBe(`Started ${timeOfDay(START)} · Paused`);
     expect(clockText({ ...run("idle"), startedAt: null }, MUCH_LATER)).toBe("Waiting for the ledger");
+  });
+});
+
+describe("run date", () => {
+  it("is the date of the run, without the number of a later run on that date", () => {
+    expect(["2026-12-21", "2026-12-21-2", "r"].map((id) => runDate(id))).toEqual(["2026-12-21", "2026-12-21", "r"]);
   });
 });
 

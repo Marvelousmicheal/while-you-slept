@@ -41,7 +41,7 @@ import { resolveCrewPrograms } from "./crewPrograms.js";
 import { keepAwake } from "./keepAwake.js";
 import { recoverFromCrash } from "./recover.js";
 import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
-import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
+import { choosePlugTestRunId, chooseRunId, runPaths, type RunPaths } from "./runDir.js";
 import { acquireRunLock } from "./runLock.js";
 import { resumeWait, waitForReset, type UsageWaitDeps } from "./usageWait.js";
 
@@ -53,6 +53,8 @@ export interface RunOptions {
   noPr: boolean;
   waitForReset?: boolean;
   endsAt?: Date;
+  /** Set by the plug test, whose crews must all work in the folder it watches. */
+  runId?: string;
 }
 
 export interface CrewResult {
@@ -309,8 +311,12 @@ function onInterrupt(log: Logger, cleanup: () => Promise<void>): () => void {
   };
 }
 
-export function nextRunId(runsDir: string): string {
+function nextRunId(runsDir: string): string {
   return chooseRunId(runsDir, (id) => isUnfinished(runsDir, id));
+}
+
+export function plugTestRunId(runsDir: string): string {
+  return choosePlugTestRunId(runsDir, (id) => isUnfinished(runsDir, id));
 }
 
 async function openRun(start: Omit<RunContext, "ledger">): Promise<RunContext> {
@@ -352,7 +358,7 @@ function usageWaitDeps(ctx: RunContext): UsageWaitDeps {
 /** The lock comes first: opening the ledger clears temp files that a crew still at work may be writing. */
 export async function runCrew(config: CrewConfig, options: RunOptions): Promise<CrewResult> {
   const targets = selectTargets(config, options.target);
-  const paths = runPaths(config.runsDir, nextRunId(config.runsDir));
+  const paths = runPaths(config.runsDir, options.runId ?? nextRunId(config.runsDir));
   const log = new Logger(paths.log, { agent: "crew" });
   const lock = acquireRunLock(paths.lock);
   process.once("exit", lock.release);

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { findResumePoint, resumeMessage } from "../src/ledger/resume.js";
 import { newLedger } from "../src/ledger/store.js";
 import { emptyTargetRecord, transitionIssue, upsertIssue } from "../src/ledger/transitions.js";
-import { chooseRunId } from "../src/run/runDir.js";
+import { choosePlugTestRunId, chooseRunId, isRunId, listRunIds, runDate } from "../src/run/runDir.js";
+import { chooseWatchRun } from "../src/watch/index.js";
 import { candidate, page, tempDir } from "./helpers.js";
 
 const AT = "2026-12-17T23:00:00.000Z";
@@ -59,12 +60,66 @@ describe("findResumePoint", () => {
   });
 });
 
+function makeRun(runsDir: string, id: string, files: readonly string[] = ["ledger.json"]): void {
+  mkdirSync(join(runsDir, id), { recursive: true });
+  for (const file of files) writeFileSync(join(runsDir, id, file), "{}");
+}
+
+const PLUG_TEST = ["ledger.json", "plug-test.md"];
+
+describe("run ids", () => {
+  it("are a date, with a number from 2 for a later run on that date", () => {
+    expect(["2026-12-21", "2026-12-21-2", "2026-12-21-10"].every((id) => isRunId(id))).toBe(true);
+    for (const bad of ["2026-12-21-", "2026-12-21-0", "2026-12-21-1", "2026-12-21-02", "2026-12-21-x", "2026-12-21-2-3", "../2026-12-21"]) expect(isRunId(bad), bad).toBe(false);
+    expect(["2026-12-21", "2026-12-21-2"].map((id) => runDate(id))).toEqual(["2026-12-21", "2026-12-21"]);
+  });
+
+  it("sort by date, then by number, newest first", () => {
+    const dir = tempDir();
+    for (const id of ["2026-12-21-2", "2026-12-22", "2026-12-21-10", "2026-12-21", "2026-12-20-3"]) makeRun(dir, id);
+    expect(listRunIds(dir)).toEqual(["2026-12-22", "2026-12-21-10", "2026-12-21-2", "2026-12-21", "2026-12-20-3"]);
+    expect(chooseWatchRun(dir, "2026-12-21-2")).toBe("2026-12-21-2");
+  });
+});
+
+describe("choosePlugTestRunId", () => {
+  it("stays with today's folder, even when it holds an earlier plug test", () => {
+    const dir = tempDir();
+    makeRun(dir, "2026-12-18", PLUG_TEST);
+    makeRun(dir, "2026-12-18-2");
+    expect(choosePlugTestRunId(dir, () => true, new Date(2026, 11, 18, 22))).toBe("2026-12-18");
+  });
+});
+
 describe("chooseRunId", () => {
   const now = new Date(2026, 11, 18, 1, 30);
-  function makeRun(runsDir: string, id: string): void {
-    mkdirSync(join(runsDir, id), { recursive: true });
-    writeFileSync(join(runsDir, id, "ledger.json"), "{}");
-  }
+
+  it.each(["2026-12-18", "2026-12-17"])("never goes into the plug test's folder %s, though its run is unfinished", (plugTest) => {
+    const dir = tempDir();
+    makeRun(dir, plugTest, PLUG_TEST);
+    expect(chooseRunId(dir, () => true, now)).toBe(plugTest === "2026-12-18" ? "2026-12-18-2" : "2026-12-18");
+  });
+
+  it("takes the next free number when today is taken by finished runs", () => {
+    const dir = tempDir();
+    makeRun(dir, "2026-12-18");
+    expect(chooseRunId(dir, () => false, now)).toBe("2026-12-18-2");
+    makeRun(dir, "2026-12-18-2");
+    expect(chooseRunId(dir, () => false, now)).toBe("2026-12-18-3");
+  });
+
+  it("resumes a crashed night beside the plug test, on the same day and after midnight", () => {
+    const dir = tempDir();
+    makeRun(dir, "2026-12-17", PLUG_TEST);
+    makeRun(dir, "2026-12-17-2");
+    for (const at of [new Date(2026, 11, 17, 23), now]) expect(chooseRunId(dir, () => true, at)).toBe("2026-12-17-2");
+  });
+
+  it("reuses a folder whose crew stopped before it wrote a ledger", () => {
+    const dir = tempDir();
+    makeRun(dir, "2026-12-18", ["log.jsonl"]);
+    expect(chooseRunId(dir, () => true, now)).toBe("2026-12-18");
+  });
 
   it("uses today's folder when it exists", () => {
     const dir = tempDir();

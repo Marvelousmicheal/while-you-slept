@@ -38,8 +38,9 @@ async function until(ready: () => boolean): Promise<void> {
 describe("the crew as a child process", () => {
   it("runs crew run on one target, holding PRs unless told otherwise", () => {
     expect([TSX_CLI, CREW_CLI].every((path) => isAbsolute(path) && existsSync(path))).toBe(true);
-    expect(crewArgs("confs.tech", true)).toEqual([TSX_CLI, CREW_CLI, "run", "--target", "confs.tech", "--no-pr", "--wait-for-reset"]);
-    expect(crewArgs("confs.tech", false)).toEqual([TSX_CLI, CREW_CLI, "run", "--target", "confs.tech", "--wait-for-reset"]);
+    const start = [TSX_CLI, CREW_CLI, "run", "--target", "confs.tech", "--run", "2026-12-21"];
+    expect(crewArgs("confs.tech", "2026-12-21", true)).toEqual([...start, "--no-pr", "--wait-for-reset"]);
+    expect(crewArgs("confs.tech", "2026-12-21", false)).toEqual([...start, "--wait-for-reset"]);
   });
 
   it("is really gone after a kill, not only the tsx that started it", async () => {

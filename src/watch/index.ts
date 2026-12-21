@@ -36,7 +36,7 @@ export function chooseWatchRun(runsDir: string, runId?: string): string {
     if (!newest) throw new Error(`No runs in ${runsDir}/ yet. Start one with: pnpm crew run`);
     return newest;
   }
-  if (!isRunId(runId)) throw new Error(`Invalid run id "${runId}": use YYYY-MM-DD`);
+  if (!isRunId(runId)) throw new Error(`Invalid run id "${runId}": use YYYY-MM-DD or YYYY-MM-DD-N`);
   if (!existsSync(runPaths(runsDir, runId).dir)) throw new Error(`No run folder ${runsDir}/${runId}`);
   return runId;
 }

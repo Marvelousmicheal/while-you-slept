@@ -51,6 +51,7 @@ export function storyParts(text: string, fixTitle: string | null): StoryPart[];
 export function prLabel(url: string | null): string;
 export function problemMeta(problem: ProblemView, showState: boolean): string;
 export function shortPath(path: string, max?: number): string;
+export function runDate(runId: string): string;
 export function minuteOf(iso: string): number;
 export function formatDuration(ms: number): string;
 export function timeOfDay(time: string | number): string;
