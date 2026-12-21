@@ -22,6 +22,8 @@ The crew works on three open-source sites, each a fork cloned into `targets/`: [
 
 Before the Fixer spends a Tirion run on a group, it asks the fork (`gh pr list --state all`) about a PR from that group's branch. If an earlier run's PR is still open, the group is recorded as `pr_opened` ("already open" in the report). If a maintainer closed it without merging, the group needs a human. If it was merged but the issue is back, the Fixer starts a new branch with a `-2` suffix. Neither the open nor the closed case uses a fix slot. If `gh` fails, the Fixer warns and carries on as usual.
 
+If there is no PR but the branch already has commits ahead of `main` (an earlier run was stopped before the PR, or ran with `--no-pr`), locally or only on the fork, the Fixer logs `fixer.existing_fix` and hands the branch straight to the Gatekeeper. This uses a fix slot but no Tirion attempt. If the checks fail, Tirion gets the reason and one try to fix it on that branch; after that the group needs a human. If Tirion runs on a branch that is ahead of `main` and changes nothing, the Gatekeeper checks the branch as it is.
+
 Some builds rewrite tracked files (theSVG's `public/llms-full.txt` and `src/data/*.json` counters, KanaDojo's `public/sitemap.xml` and `robots.txt`). Each target lists these as `generatedPaths` in `crew.config.ts`: they are restored from `HEAD` after every build and never changed by a fix.
 
 ```sh

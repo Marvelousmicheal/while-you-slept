@@ -28,6 +28,8 @@ Every issue moves through saved states:
 found → assigned → fixing → verifying → pr_opened | needs_human
 ```
 
+A group whose branch already holds a fix from an earlier run skips `fixing`: it goes from `assigned` straight to `verifying`.
+
 - State lives on disk (Omega durable runs plus a `runs/<date>/ledger.json`), written after every step.
 - On restart the crew reads the ledger and picks up the first unfinished step. Finished issues are never redone.
 - The log records the resume, for example `resumed at issue 14 of 37, step: verifying`.
