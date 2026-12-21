@@ -42,6 +42,20 @@ describe("renderReport", () => {
     expect(report).not.toContain("usage limit");
   });
 
+  it("says how long the crew kept watch and what it found", () => {
+    const l = ledger();
+    l.watch = {
+      since: "2026-12-17T22:40:00.000Z", until: "2026-12-17T23:05:00.000Z", endedAt: "2026-12-17T23:05:00.000Z",
+      nextPrCheckAt: START, nextMainCheckAt: START, prChecks: 10, mainChecks: 1, findings: [],
+    };
+    const kept = "- Kept watch: from 2026-12-17T22:40:00.000Z to 2026-12-17T23:05:00.000Z, 10 pull request checks and 1 main branch check";
+    expect(renderReport(l, ["site"], START)).toContain(`${kept}; nothing new found\n`);
+    l.watch.findings.push("main moved on site");
+    upsertIssue(l, candidate({ rule: "label", selector: "input" }), "2026-12-17T22:50:00.000Z");
+    expect(renderReport(l, ["site"], START)).toContain(`${kept}; found: main moved on site; 1 new problem\n`);
+    expect(report).not.toContain("Kept watch");
+  });
+
   it("lists timing and resumes", () => {
     expect(report).toContain("- Duration: 1h 05m 09s");
     expect(report).toContain("  - 2026-12-17T22:30:00.000Z: resumed at issue 1 of 2, step: auditing");

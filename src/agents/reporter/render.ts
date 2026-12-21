@@ -153,6 +153,19 @@ function turnsText(ledger: Ledger): string {
   return Object.entries(ledger.schedule.turns).map(([name, n]) => `${name}: ${countOf(n, "turn")}`).join(", ");
 }
 
+function newProblems(ledger: Ledger, since: string): number {
+  return groupProblems(ledger.issues.filter((issue) => (issue.history[0]?.at ?? "") > since)).length;
+}
+
+function watchLines(ledger: Ledger, now: string): string[] {
+  const { watch } = ledger;
+  if (!watch) return [];
+  const added = newProblems(ledger, watch.since);
+  const found = [...watch.findings, ...(added > 0 ? [countOf(added, "new problem")] : [])];
+  const checks = `${countOf(watch.prChecks, "pull request check")} and ${countOf(watch.mainChecks, "main branch check")}`;
+  return [`- Kept watch: from ${watch.since} to ${watch.endedAt ?? now}, ${checks}; ${found.length > 0 ? `found: ${found.join("; ")}` : "nothing new found"}`];
+}
+
 /** Built from the ledger alone, so `crew report` can rewrite it at any time. */
 export function renderReport(ledger: Ledger, order: readonly string[], generatedAt: string): string {
   const names = [...order.filter((n) => ledger.targets[n]), ...Object.keys(ledger.targets).filter((n) => !order.includes(n))];
@@ -177,6 +190,7 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
     `- Duration: ${formatDuration(Date.parse(end) - Date.parse(ledger.startedAt))}`,
     ...(ledger.schedule.round > 0 ? [`- Rounds of turns between sites: ${ledger.schedule.round} (${turnsText(ledger)})`] : []),
     ...(ledger.usageLimit ? [`- Last usage limit: hit at ${ledger.usageLimit.hitAt}, resets at ${ledger.usageLimit.resetsAt ?? "an unknown time"}`] : []),
+    ...watchLines(ledger, end),
     `- Resumes: ${ledger.resumes.length === 0 ? "none" : ledger.resumes.length}`,
     ...ledger.resumes.map((r) => `  - ${r.at}: ${r.message}`),
     "",
