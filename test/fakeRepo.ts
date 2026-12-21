@@ -22,6 +22,8 @@ export class FakeRepo {
   stashes = 0;
   /** When set, every `gh` call fails with this message, as without network or auth. */
   ghError = "";
+  /** When set, `git fetch` fails with this message. */
+  fetchError = "";
   originUrl = "https://github.com/me/site.git";
   /** What `git diff --numstat main...HEAD` prints. */
   numstat = "3\t1\tsrc/App.js\n";
@@ -51,6 +53,8 @@ export class FakeRepo {
   }
 
   private sha(ref: string): string {
+    const tracking = "refs/remotes/origin/";
+    if (ref.startsWith(tracking)) return this.remote.get(ref.slice(tracking.length)) ?? "";
     return this.heads.get(ref === "HEAD" ? this.current : ref) ?? "";
   }
 
@@ -66,13 +70,27 @@ export class FakeRepo {
       commit: () => this.commit(rest[1] ?? ""),
       "merge-base": () => ok(this.sha("main")),
       reset: () => this.reset(rest[1] ?? ""),
-      log: () => ok(this.subjects.get(this.current) ?? ""),
+      log: () => this.log(rest.at(-1) ?? ""),
+      fetch: () => (this.fetchError ? fail(this.fetchError) : ok()),
+      branch: () => this.createBranch(rest.slice(-2)),
       stash: () => this.stash(),
       "ls-remote": () => this.lsRemote(rest.at(-1) ?? ""),
       remote: () => ok(this.originUrl),
       push: () => this.push(rest.at(-1) ?? ""),
     };
     return handlers[cmd ?? ""]?.() ?? fail(`fake git: unknown command ${args.join(" ")}`);
+  }
+
+  /** For a `main..<ref>` range, one commit when the ref is not at main's sha. */
+  private log(range: string): FileResult {
+    const [base = "", ref] = range.split("..");
+    if (ref === undefined) return ok(this.subjects.get(this.current) ?? "");
+    return ok(this.sha(ref) === this.sha(base) ? "" : `${this.sha(ref)} ${this.subjects.get(ref) ?? "earlier fix"}`);
+  }
+
+  private createBranch([name = "", ref = ""]: string[]): FileResult {
+    this.heads.set(name, this.sha(ref));
+    return ok();
   }
 
   private revParse(rest: string[]): FileResult {

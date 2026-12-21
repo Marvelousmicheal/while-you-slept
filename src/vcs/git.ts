@@ -111,6 +111,24 @@ export async function originIsFork(repo: Git, fork: string): Promise<boolean> {
   return url.endsWith(`github.com/${fork}`) || url.endsWith(`github.com:${fork}`);
 }
 
+/** The branch's commits that `main` lacks, newest first, as `<short sha> <subject>`; empty when it is not ahead. */
+export async function commitsAhead(repo: Git, ref: string): Promise<string[]> {
+  const out = await git(repo, ["log", "--format=%h %s", `${BASE_BRANCH}..${ref}`]);
+  return out.split("\n").filter(Boolean);
+}
+
+/** Updates only the remote-tracking ref, which it returns; no local branch is created or moved. */
+export async function fetchBranch(repo: Git, branch: string): Promise<string> {
+  const tracking = `refs/remotes/origin/${branch}`;
+  await git(repo, ["fetch", "--no-tags", "origin", `+refs/heads/${branch}:${tracking}`]);
+  return tracking;
+}
+
+export async function createBranchAt(repo: Git, branch: string, ref: string): Promise<void> {
+  assertFixBranch(branch);
+  await git(repo, ["branch", "--no-track", branch, ref]);
+}
+
 export async function pushBranch(repo: Git, branch: string): Promise<void> {
   assertFixBranch(branch);
   await git(repo, ["push", "--force-with-lease", "origin", `${branch}:${branch}`], 5 * 60_000);
