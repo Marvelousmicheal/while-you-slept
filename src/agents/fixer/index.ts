@@ -7,10 +7,11 @@ import { moveIssues } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import type { FileRunner } from "../../util/runFile.js";
 import { restoreGenerated } from "../../vcs/generated.js";
-import { BASE_BRANCH, checkout, commitAll, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
+import { BASE_BRANCH, checkout, commitAll, commitsAhead, currentBranch, ensureBranch, headSha, stashChanges, status, type Git } from "../../vcs/git.js";
 import { fixerCommand, isLaunchRefusal, isUsageLimit, trimOutput, unsafeArgumentReason } from "./command.js";
+import { existingFixCommits } from "./existingFix.js";
 import { checkExistingPr } from "./existingPr.js";
-import { groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
+import { fixesTried, groupAttempts, groupIssues, groupRules, type IssueGroup } from "./group.js";
 import { buildTask } from "./task.js";
 import type { SubagentOutcome, TirionRunner } from "./tirion.js";
 import { parseResetTime } from "./usageReset.js";
@@ -105,7 +106,11 @@ async function attempt(deps: FixerDeps, group: IssueGroup, previousFailure?: str
     return { kind: "usage_limit", reason: `usage limit: ${trimOutput(outcome.output, 300)}`, resetsAt: parseResetTime(outcome.output, new Date()) };
   }
   if (outcome.status !== "succeeded") return { kind: "failed", reason: failureReason(outcome, config.fixer.timeoutMs) };
-  if (!changed) return { kind: "failed", reason: "Tirion finished but changed nothing in the target repo" };
+  if (!changed) {
+    const commits = await commitsAhead(repo, group.branch);
+    if (commits.length === 0) return { kind: "failed", reason: "Tirion finished but changed nothing in the target repo" };
+    log.info("fixer.fix_judged_complete", { message: `${group.branch}: Tirion changed nothing and judged the existing fix complete`, branch: group.branch, commits });
+  }
   if (after.status !== "") await commitAll(repo, `night-shift: attempt ${number} on ${group.file ?? groupRules(group).join(", ")}`);
   return { kind: "ready" };
 }
@@ -127,9 +132,25 @@ async function putBack(deps: FixerDeps, group: IssueGroup, outcome: DeferredOutc
   await park(deps, group, outcome.kind === "usage_limit" ? "usage-limited attempt" : "unlaunched attempt");
 }
 
+/** Hands a fix left by an earlier run to the Gatekeeper; false when there is none and Tirion has to write it. */
+async function handOverExistingFix(deps: FixerDeps, group: IssueGroup): Promise<boolean> {
+  const commits = await existingFixCommits(deps, group.branch);
+  if (commits.length === 0) return false;
+  deps.log.info("fixer.existing_fix", { message: `${group.branch}: already has a fix (${commits.join("; ")}); checking it without running Tirion`, branch: group.branch, commits });
+  await deps.ledger.update((draft) => {
+    // Through `assigned`, which gives back the attempt of a Tirion run that was cut off.
+    moveIssues(draft, ids(group), "assigned", now(), { branch: group.branch });
+    const attempted = draft.issues.some((issue) => ids(group).includes(issue.id) && issue.attempts > 0);
+    moveIssues(draft, ids(group), "verifying", now(), { reason: null, existingFix: !attempted });
+  });
+  return true;
+}
+
+/** With a `previousFailure` the branch's fix is known to fall short, so Tirion always runs. */
 export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailure?: string): Promise<FixOutcome> {
   await restoreGenerated(repoOf(deps), deps.target, deps.log);
   await assertCleanFor(repoOf(deps), start.branch);
+  if (previousFailure === undefined && (await handOverExistingFix(deps, start))) return { kind: "ready" };
   let group = start;
   let failure = previousFailure;
   for (;;) {
@@ -149,7 +170,7 @@ export async function fixGroup(deps: FixerDeps, start: IssueGroup, previousFailu
       return outcome;
     }
     deps.log.warn("fixer.attempt_failed", { message: `${group.branch}: ${outcome.reason}`, branch: group.branch });
-    if (groupAttempts(group) >= deps.config.fixer.maxAttempts) {
+    if (fixesTried(group) >= deps.config.fixer.maxAttempts) {
       await deps.ledger.update((draft) => moveIssues(draft, ids(group), "needs_human", now(), { reason: outcome.reason }));
       await park(deps, group, "failed attempt");
       return outcome;

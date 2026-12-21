@@ -13,7 +13,8 @@ import {
 const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
   // Straight to pr_opened when the fork already has an open PR for the group's branch.
   found: ["assigned", "needs_human", "pr_opened"],
-  assigned: ["fixing", "needs_human", "pr_opened"],
+  // Straight to verifying when the group's branch already holds a fix.
+  assigned: ["fixing", "verifying", "needs_human", "pr_opened"],
   // Back to assigned when Tirion hit a usage limit or never started: the fix was never tried.
   // A failed Tirion run is tried again (fixing -> fixing) until the attempts run out.
   fixing: ["fixing", "verifying", "assigned", "needs_human", "pr_opened"],
@@ -86,7 +87,7 @@ export function moveIssues(
   ids: readonly string[],
   to: IssueState,
   at: string,
-  fields: Partial<Pick<Issue, "reason" | "branch" | "commit" | "prUrl" | "sonar">> = {},
+  fields: Partial<Pick<Issue, "reason" | "branch" | "commit" | "prUrl" | "sonar" | "existingFix">> = {},
 ): void {
   draft.issues = draft.issues.map((issue) => {
     if (!ids.includes(issue.id)) return issue;
@@ -121,6 +122,7 @@ export function upsertIssue(ledger: Ledger, candidate: IssueCandidate, at: strin
     commit: null,
     sonar: null,
     attempts: 0,
+    existingFix: false,
     reason: null,
     history: [{ state: "found", at }],
   });

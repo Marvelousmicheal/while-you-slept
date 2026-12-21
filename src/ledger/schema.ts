@@ -49,6 +49,8 @@ export const issueSchema = z.object({
   commit: z.string().nullable().default(null),
   sonar: sonarResultSchema.nullable().default(null),
   attempts: z.number().int().nonnegative(),
+  /** The first fix checked was already on the branch, not written by a Tirion attempt of this run. */
+  existingFix: z.boolean().default(false),
   reason: z.string().nullable(),
   history: z.array(z.object({ state: issueStateSchema, at: z.string() })),
 });

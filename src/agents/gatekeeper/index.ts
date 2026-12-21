@@ -11,7 +11,7 @@ import {
 } from "../../vcs/git.js";
 import { restoreGenerated } from "../../vcs/generated.js";
 import { createPr, findPr, prNumberFromUrl, type GitHub, type PullRequest } from "../../vcs/github.js";
-import { groupAttempts, groupIssues, type IssueGroup } from "../fixer/group.js";
+import { fixesTried, groupIssues, type IssueGroup } from "../fixer/group.js";
 import { refreshGroup, type FixOutcome } from "../fixer/index.js";
 import { decideGate, type CheckOutcome, type GateDecision } from "./decide.js";
 import { commitMessage, prBody, prTitle, type PageScores, type ScoreRow } from "./pr.js";
@@ -204,7 +204,7 @@ export async function verifyGroup(deps: GatekeeperDeps, start: IssueGroup): Prom
     }
     if (inspection.pass) return publish(deps, group, inspection.report);
     const { reason } = inspection;
-    if (groupAttempts(group) >= deps.config.fixer.maxAttempts) return giveUp(deps, group, reason);
+    if (fixesTried(group) >= deps.config.fixer.maxAttempts) return giveUp(deps, group, reason);
     deps.log.warn("gate.back_to_fixer", { message: `${group.branch}: ${reason}`, branch: group.branch });
     const outcome = await deps.refix(group, reason);
     if (outcome.kind === "usage_limit" || outcome.kind === "launch_failed") return outcome.kind;

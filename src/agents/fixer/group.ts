@@ -56,6 +56,11 @@ export function groupAttempts(group: IssueGroup): number {
   return Math.max(0, ...group.issues.map((issue) => issue.attempts));
 }
 
+/** Attempts plus a fix found on the branch, which takes the place of a first attempt when deciding whether to try again. */
+export function fixesTried(group: IssueGroup): number {
+  return groupAttempts(group) + (group.issues.some((issue) => issue.existingFix) ? 1 : 0);
+}
+
 export function groupRules(group: IssueGroup): string[] {
   return [...new Set(group.issues.map((issue) => issue.rule))].sort();
 }
