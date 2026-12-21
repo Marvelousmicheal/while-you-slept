@@ -40,7 +40,8 @@ import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./cr
 import { resolveCrewPrograms } from "./crewPrograms.js";
 import { keepAwake } from "./keepAwake.js";
 import { recoverFromCrash } from "./recover.js";
-import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
+import { endWatch, keepWatch } from "./nightWatch.js";
+import { runRounds, turnFolder, turnRunId, type RoundsResult, type Turn, type TurnOutcome } from "./rounds.js";
 import { choosePlugTestRunId, chooseRunId, runPaths, type RunPaths } from "./runDir.js";
 import { acquireRunLock } from "./runLock.js";
 import { resumeWait, waitForReset, type UsageWaitDeps } from "./usageWait.js";
@@ -379,22 +380,35 @@ export async function runCrew(config: CrewConfig, options: RunOptions): Promise<
 }
 
 async function runAllRounds(ctx: RunContext, targets: readonly TargetConfig[]): Promise<number> {
-  const { config, options } = ctx;
+  const { config, options, ledger, log } = ctx;
   const waiting = usageWaitDeps(ctx);
   const { endsAt } = waiting;
+  let progress: RoundsResult = { failed: [], fixesLeft: options.maxFixes };
+  const work = async (): Promise<void> => {
+    progress = await runRounds({
+      ledger,
+      log,
+      order: ctx.order,
+      fixesPerTurn: config.fixesPerTurn,
+      maxFixes: progress.fixesLeft,
+      noPr: options.noPr,
+      runTurn: (turn) => runTurn(ctx, targetNamed(targets, turn.target), turn),
+      waitForReset: () => waitForReset(waiting),
+      timeUp: () => endsAt !== undefined && Date.now() >= endsAt,
+      alreadyFailed: progress.failed,
+    });
+  };
+  const retryTarget = (name: string): void => {
+    progress.failed = progress.failed.filter((failed) => failed !== name);
+  };
   await resumeWait(waiting);
-  const { failed } = await runRounds({
-    ledger: ctx.ledger,
-    log: ctx.log,
-    order: ctx.order,
-    fixesPerTurn: config.fixesPerTurn,
-    maxFixes: options.maxFixes,
-    noPr: options.noPr,
-    runTurn: (turn) => runTurn(ctx, targetNamed(targets, turn.target), turn),
-    waitForReset: () => waitForReset(waiting),
-    timeUp: () => endsAt !== undefined && Date.now() >= endsAt,
-  });
-  const failures = failed.length;
+  await work();
+  if (endsAt !== undefined) await keepWatch({ endsAt, targets, ledger, log, run: ctx.run, clock: systemClock, work, retryTarget, writeReport: () => waiting.writeReport() });
+  return finishRun(ctx, progress.failed.length);
+}
+
+async function finishRun(ctx: RunContext, failures: number): Promise<number> {
+  await endWatch(ctx.ledger, now());
   const snap = ctx.ledger.snapshot();
   if (ctx.order.every((name) => snap.targets[name]?.stage === "done")) {
     await ctx.ledger.update((draft) => {

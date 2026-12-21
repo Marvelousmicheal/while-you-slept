@@ -62,6 +62,7 @@ export class FakeRepo {
       add: () => ok(),
       commit: () => this.commit(rest[1] ?? ""),
       "merge-base": () => ok(this.sha("main")),
+      merge: () => this.fastForward(rest.at(-1) ?? ""),
       reset: () => this.reset(rest[1] ?? ""),
       log: () => this.log(rest.at(-1) ?? ""),
       fetch: () => (this.fetchError ? fail(this.fetchError) : ok()),
@@ -110,6 +111,11 @@ export class FakeRepo {
     this.heads.set(this.current, this.newSha());
     this.subjects.set(this.current, message);
     this.dirty = "";
+    return ok();
+  }
+
+  private fastForward(ref: string): FileResult {
+    this.heads.set(this.current, this.sha(ref));
     return ok();
   }
 

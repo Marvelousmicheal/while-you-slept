@@ -55,12 +55,12 @@ async function runStep(label: string, command: string, deps: ScoutDeps, timeoutM
   deps.log.info(`${label}.done`, { ms: Date.now() - started });
 }
 
-function repoOf(deps: ScoutDeps): Git {
+function repoOf(deps: Pick<ScoutDeps, "run" | "target">): Git {
   return { run: deps.run, cwd: deps.target.folder };
 }
 
 /** Never discards changes: a dirty tree stops the target; only generated paths, which a killed build may leave changed, are restored. */
-async function ensureOnCleanMain(deps: ScoutDeps): Promise<void> {
+export async function ensureOnCleanMain(deps: Pick<ScoutDeps, "run" | "target" | "log">): Promise<void> {
   const repo = repoOf(deps);
   await restoreGenerated(repo, deps.target, deps.log);
   const tree = await readTreeState(repo);
@@ -151,8 +151,10 @@ export async function runScout(deps: ScoutDeps): Promise<ScoutHandoff> {
   await ensureBuilt(deps);
   const baseUrl = await deps.ensureSite();
   const pages = await discoverPages(deps, baseUrl);
+  const mainSha = await headSha(repoOf(deps), BASE_BRANCH);
   await ledger.update((draft) => {
     const rec = targetRecord(draft, target.name);
+    rec.mainSha = mainSha;
     rec.builtAt ??= now();
     rec.pages = pages;
     advanceStage(rec, "scouted", now());

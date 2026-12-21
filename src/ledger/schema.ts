@@ -46,6 +46,8 @@ export const issueSchema = z.object({
   attempts: z.number().int().nonnegative(),
   existingFix: z.boolean().default(false),
   reason: z.string().nullable(),
+  /** Set when an audit of a newer main still finds an issue whose fix was already proposed. */
+  foundAgainAt: z.string().optional(),
   history: z.array(z.object({ state: issueStateSchema, at: z.string(), interrupted: z.literal(true).optional() })),
 });
 
@@ -69,6 +71,8 @@ export const pageSchema = z.object({
 export const targetRecordSchema = z.object({
   name: z.string(),
   stage: targetStageSchema,
+  /** The commit of main that the audit looks at. */
+  mainSha: z.string().nullable().default(null),
   builtAt: z.string().nullable(),
   pages: z.array(pageSchema),
   siteChecks: z.object({
@@ -99,6 +103,19 @@ export const usageLimitSchema = z.object({
   waitingUntil: z.string().nullable(),
 });
 
+/** The next checks are saved, so a restarted crew goes on with the same watch instead of starting a new one. */
+export const nightWatchSchema = z.object({
+  since: z.string(),
+  until: z.string(),
+  /** Null while the watch is on. */
+  endedAt: z.string().nullable(),
+  nextPrCheckAt: z.string(),
+  nextMainCheckAt: z.string(),
+  prChecks: z.number().int().nonnegative(),
+  mainChecks: z.number().int().nonnegative(),
+  findings: z.array(z.string()),
+});
+
 export const ledgerSchema = z.object({
   version: z.literal(1),
   runId: z.string(),
@@ -110,6 +127,7 @@ export const ledgerSchema = z.object({
   // A function default, so each ledger gets its own object; older ledgers have no schedule.
   schedule: scheduleSchema.default(emptySchedule),
   usageLimit: usageLimitSchema.nullable().default(null),
+  watch: nightWatchSchema.nullable().default(null),
 });
 
 export type IssueState = z.infer<typeof issueStateSchema>;
@@ -124,6 +142,7 @@ export type PageRecord = z.infer<typeof pageSchema>;
 export type TargetRecord = z.infer<typeof targetRecordSchema>;
 export type Ledger = z.infer<typeof ledgerSchema>;
 export type UsageLimit = z.infer<typeof usageLimitSchema>;
+export type NightWatch = z.infer<typeof nightWatchSchema>;
 export type Schedule = z.infer<typeof scheduleSchema>;
 export type TurnWorkflow = (typeof TURN_WORKFLOWS)[number];
 

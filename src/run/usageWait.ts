@@ -18,6 +18,24 @@ export interface UsageWaitDeps {
   writeReport(): Promise<void>;
 }
 
+/** Sleeps in short steps, and beats at most once per `WAIT_HEARTBEAT_MS` over all of its sleeps, so the log shows the crew is alive. */
+export class HeartbeatSleeper {
+  private nextBeatAt = -Infinity;
+
+  constructor(private readonly clock: Clock) {}
+
+  async sleepUntil(until: number, beat: () => void): Promise<void> {
+    const { clock } = this;
+    while (clock.now() < until) {
+      if (clock.now() >= this.nextBeatAt) {
+        beat();
+        this.nextBeatAt = clock.now() + WAIT_HEARTBEAT_MS;
+      }
+      await clock.sleep(Math.min(SLEEP_STEP_MS, until - clock.now()));
+    }
+  }
+}
+
 export type WaitDecision = { wait: true; until: number } | { wait: false; reason: string };
 
 export function decideWait(input: { resetsAt: string | null; now: number; endsAt?: number }): WaitDecision {
@@ -41,14 +59,7 @@ async function sleepUntil(deps: UsageWaitDeps, limit: UsageLimit, until: number)
   const { clock, log } = deps;
   const resetsAt = limit.resetsAt ?? new Date(until).toISOString();
   const message = `waiting for the usage limit to reset at ${localClock(new Date(resetsAt))}; carrying on at ${localClock(new Date(until))}`;
-  let nextHeartbeat = clock.now();
-  while (clock.now() < until) {
-    if (clock.now() >= nextHeartbeat) {
-      log.info("run.waiting", { message, resetsAt, until: new Date(until).toISOString() });
-      nextHeartbeat += WAIT_HEARTBEAT_MS;
-    }
-    await clock.sleep(Math.min(SLEEP_STEP_MS, until - clock.now()));
-  }
+  await new HeartbeatSleeper(clock).sleepUntil(until, () => log.info("run.waiting", { message, resetsAt, until: new Date(until).toISOString() }));
   await setWaitingUntil(deps.ledger, null);
   log.info("run.wait_over", { message: "the usage limit has reset; carrying on" });
 }

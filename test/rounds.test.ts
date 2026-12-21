@@ -177,6 +177,13 @@ describe("runRounds", () => {
     expect(h.ledger.snapshot().schedule.current).toBeNull();
   });
 
+  it("carries the failed targets and the fixes left over to the rounds of the night watch", async () => {
+    const h = await harness(2);
+    const result = await runRounds(h.deps({ maxFixes: 2, alreadyFailed: ["b"] }));
+    expect(result).toEqual({ failed: ["b"], fixesLeft: 0 });
+    expect(h.calls()).toEqual(["a:1:full", "c:1:full"]);
+  });
+
   it("stops when a whole round changes nothing", async () => {
     const h = await harness(1);
     await h.ledger.update((draft) => {

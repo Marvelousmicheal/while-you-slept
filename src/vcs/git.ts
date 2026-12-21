@@ -126,6 +126,18 @@ export async function fetchBranch(repo: Git, branch: string): Promise<string> {
   return tracking;
 }
 
+/** False when the local `main` has commits of its own. */
+export async function canFastForwardMain(repo: Git, tracking: string): Promise<boolean> {
+  return (await git(repo, ["merge-base", BASE_BRANCH, tracking])) === (await headSha(repo, BASE_BRANCH));
+}
+
+/** The one move of `main` the safety rule allows: `--ff-only` only ever takes over commits that are already on the fork. */
+export async function fastForwardMain(repo: Git, tracking: string): Promise<void> {
+  const branch = await currentBranch(repo);
+  if (branch !== BASE_BRANCH) throw new Error(`Refusing to fast-forward ${branch}: only ${BASE_BRANCH} follows the fork`);
+  await git(repo, ["merge", "--ff-only", tracking]);
+}
+
 export async function createBranchAt(repo: Git, branch: string, ref: string): Promise<void> {
   assertFixBranch(branch);
   await git(repo, ["branch", "--no-track", branch, ref]);

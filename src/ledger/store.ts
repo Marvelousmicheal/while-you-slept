@@ -4,7 +4,7 @@ import { writeFileAtomic } from "../util/atomicWrite.js";
 import { emptySchedule, ledgerSchema, type Ledger } from "./schema.js";
 
 export function newLedger(runId: string, startedAt: string): Ledger {
-  return { version: 1, runId, startedAt, endedAt: null, resumes: [], targets: {}, issues: [], schedule: emptySchedule(), usageLimit: null };
+  return { version: 1, runId, startedAt, endedAt: null, resumes: [], targets: {}, issues: [], schedule: emptySchedule(), usageLimit: null, watch: null };
 }
 
 export async function readLedger(path: string): Promise<Ledger | undefined> {

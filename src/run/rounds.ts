@@ -28,10 +28,14 @@ export interface RoundsDeps {
   runTurn: (turn: Turn) => Promise<TurnOutcome>;
   waitForReset?: () => Promise<boolean>;
   timeUp?: () => boolean;
+  /** Targets that failed in earlier rounds of this run. */
+  alreadyFailed?: readonly string[];
 }
 
 export interface RoundsResult {
   failed: string[];
+  /** Undefined without a limit. */
+  fixesLeft?: number;
 }
 
 interface Budget {
@@ -146,7 +150,8 @@ async function takeTurn(deps: RoundsDeps, budget: Budget, failed: Set<string>, r
 
 export async function runRounds(deps: RoundsDeps): Promise<RoundsResult> {
   const budget: Budget = { fixesLeft: deps.maxFixes, usageLimited: false, waitedThisRound: false };
-  const failed = new Set<string>();
+  const failed = new Set<string>(deps.alreadyFailed);
+  const result = (): RoundsResult => ({ failed: [...failed], fixesLeft: budget.fixesLeft });
   let resuming = true;
   for (;;) {
     const eligible = deps.order.filter((t) => !failed.has(t) && hasWork(deps.ledger.snapshot(), t, canFix(budget), deps.noPr));
@@ -160,7 +165,7 @@ export async function runRounds(deps: RoundsDeps): Promise<RoundsResult> {
     const before = progressMark(deps.ledger.snapshot());
     budget.waitedThisRound = false;
     for (const target of queue) {
-      if (isTimeUp(deps)) return { failed: [...failed] };
+      if (isTimeUp(deps)) return result();
       await takeTurn(deps, budget, failed, round, target);
     }
     if (!budget.waitedThisRound && progressMark(deps.ledger.snapshot()) === before) {
@@ -168,5 +173,5 @@ export async function runRounds(deps: RoundsDeps): Promise<RoundsResult> {
       break;
     }
   }
-  return { failed: [...failed] };
+  return result();
 }

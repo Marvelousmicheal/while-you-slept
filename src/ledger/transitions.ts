@@ -20,7 +20,8 @@ const ALLOWED: Readonly<Record<IssueState, readonly IssueState[]>> = {
   fixing: ["fixing", "verifying", "assigned", "needs_human", "pr_opened"],
   // The Gatekeeper may send an issue back to the Fixer once.
   verifying: ["pr_opened", "fixing", "needs_human"],
-  pr_opened: [],
+  // Back to found when the night watch sees the PR closed, or merged with the problem still there.
+  pr_opened: ["found"],
   needs_human: [],
 };
 
@@ -118,6 +119,7 @@ export function upsertIssue(ledger: Ledger, candidate: IssueCandidate, at: strin
     existing.pages = [...new Set([...existing.pages, ...candidate.pages])];
     existing.sourceFile ??= candidate.sourceFile;
     existing.seoSource ??= candidate.seoSource ?? null;
+    if (existing.state === "pr_opened") existing.foundAgainAt = at;
     return false;
   }
   const { key: _key, seoSource, ...fields } = candidate;
@@ -143,6 +145,7 @@ export function emptyTargetRecord(name: string): TargetRecord {
   return {
     name,
     stage: "pending",
+    mainSha: null,
     builtAt: null,
     pages: [],
     siteChecks: { robots: null, sitemap: null },
@@ -154,6 +157,25 @@ export function emptyTargetRecord(name: string): TargetRecord {
 export function targetRecord(ledger: Ledger, name: string): TargetRecord {
   ledger.targets[name] ??= emptyTargetRecord(name);
   return ledger.targets[name];
+}
+
+/** The old pages stay until the Scout replaces them, so a build that fails does not empty the report. */
+export function restartAudit(ledger: Ledger, target: string, mainSha: string): void {
+  const record = targetRecord(ledger, target);
+  Object.assign(record, { stage: "pending", mainSha, builtAt: null, finishedAt: null, siteChecks: { robots: null, sitemap: null } });
+  for (const issue of ledger.issues) if (issue.target === target) delete issue.foundAgainAt;
+}
+
+/** As a new run would find them: with the old PR, commit or attempts kept, the Gatekeeper would take the new fix for the old one. */
+export function reopenIssues(ledger: Ledger, target: string, ids: readonly string[], at: string): void {
+  moveIssues(ledger, ids, "found", at, { branch: null, prUrl: null, commit: null, sonar: null, existingFix: false, reason: null });
+  for (const issue of ledger.issues) {
+    if (!ids.includes(issue.id)) continue;
+    issue.attempts = 0;
+    delete issue.foundAgainAt;
+  }
+  const record = targetRecord(ledger, target);
+  if (record.stage === "done") Object.assign(record, { stage: "audited", finishedAt: null });
 }
 
 export function stageIndex(stage: TargetStage): number {
