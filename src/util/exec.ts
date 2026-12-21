@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import treeKill from "tree-kill";
 import { crewChildren } from "./children.js";
+import { withProgramPath } from "./programs.js";
 import { settleWithin } from "./timeout.js";
 
 export interface ExecOptions {
@@ -24,7 +25,7 @@ export const KILL_GRACE_MS = 5_000;
 
 /** Its own process group, so everything the command started can be killed with it. */
 export function spawnShell(command: string, options: Omit<ExecOptions, "timeoutMs">): ChildProcess {
-  const child = spawn(command, {
+  const child = spawn(withProgramPath(command), {
     cwd: options.cwd,
     shell: true,
     detached: process.platform !== "win32",

@@ -1,4 +1,5 @@
 import { CommandSubagentRunner, LocalSandbox, createShellSubagentProfile } from "@future-agi/omega-core";
+import { programPath } from "../../util/programs.js";
 import { withTimeout } from "../../util/timeout.js";
 import type { FixerCommand } from "./command.js";
 
@@ -23,6 +24,8 @@ export type TirionRunner = (command: FixerCommand, options: SubagentOptions) => 
 
 /** Run through Omega so a hung run is killed at the timeout and recorded as `timed_out`. */
 export const runTirionSubagent: TirionRunner = async (command, options) => {
+  const program = programPath(command.command);
+  if (program === null) return { status: "failed", exitCode: 127, output: `${command.command}: command not found`, durationMs: 0 };
   const sandbox = new LocalSandbox({
     mode: "local",
     root: options.cwd,
@@ -30,14 +33,14 @@ export const runTirionSubagent: TirionRunner = async (command, options) => {
     inheritEnv: true,
     network: "full",
     tempDirectory: "shared",
-    commandAllowlist: [command.command],
+    commandAllowlist: [program],
     timeoutMs: options.timeoutMs,
   });
   const profile = createShellSubagentProfile({
     id: "tirion-fixer",
     name: "Tirion fixer",
     runtime: "code-agent",
-    command: command.command,
+    command: program,
     args: command.args,
     cwd: options.cwd,
     timeoutMs: options.timeoutMs,

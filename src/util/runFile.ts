@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { Timeouts } from "../config/schema.js";
 import { KILL_GRACE_MS } from "./exec.js";
+import { programPath } from "./programs.js";
 
 export interface FileResult {
   code: number;
@@ -32,8 +33,13 @@ export function fileRunner(timeouts: FileTimeouts): FileRunner {
 
 export const runFile = (command: string, args: readonly string[], options: Required<FileOptions>): Promise<FileResult> =>
   new Promise((resolve) => {
+    const program = programPath(command);
+    if (program === null) {
+      resolve({ code: 127, stdout: "", stderr: `${command}: command not found`, timedOut: false });
+      return;
+    }
     const child = execFile(
-      command,
+      program,
       [...args],
       // SIGTERM first: git then removes its own lock files, which a SIGKILL would leave behind.
       { cwd: options.cwd, timeout: options.timeoutMs, maxBuffer: 64 * 1024 * 1024, killSignal: "SIGTERM" },

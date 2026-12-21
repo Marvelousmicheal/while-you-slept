@@ -37,6 +37,7 @@ import { systemClock } from "../util/time.js";
 import { settleWithin } from "../util/timeout.js";
 import { watchClock } from "./clockJump.js";
 import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
+import { resolveCrewPrograms } from "./crewPrograms.js";
 import { keepAwake } from "./keepAwake.js";
 import { recoverFromCrash } from "./recover.js";
 import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
@@ -357,6 +358,7 @@ export async function runCrew(config: CrewConfig, options: RunOptions): Promise<
   process.once("exit", lock.release);
   const stopClock = watchClock(log, () => crewChildren.list());
   try {
+    resolveCrewPrograms(targets, log);
     const run = fileRunner(config.timeouts);
     await recoverFromCrash({ paths, targets, crashed: lock.takenOverFrom, run, log });
     crewChildren.recordIn(paths.children);

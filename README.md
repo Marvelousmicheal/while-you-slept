@@ -48,6 +48,7 @@ This runs all enabled sites, waits out usage limits, starts no turn after the gi
 
 Every run, also with `crew run`:
 
+- looks up `git`, `gh`, `ps`, `tirion` and the sites' own commands on `PATH` once, at the start, logs their absolute paths (`run.programs`) and starts them from there;
 - keeps a Mac awake with `caffeinate`, and logs `run.clock_jump` if the machine slept anyway;
 - skips a site's turn with `target.low_disk` when less than `minFreeDiskGb` (default 8) is free;
 - holds a lock, so a second crew cannot start on the same run. The lock of a killed crew is taken over, and what that crew left running is stopped first.

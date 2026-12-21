@@ -66,7 +66,7 @@ describe("keepAwake", () => {
     const [mac, { log, lines }] = [host("darwin"), logTo()];
     keepAwake(log, mac.host);
     mac.child.emit("spawn");
-    expect(mac.calls).toEqual([["caffeinate", "-i", "-w", "42"]]);
+    expect(mac.calls).toEqual([["/usr/bin/caffeinate", "-i", "-w", "42"]]);
     expect(lines()).toMatchObject([{ event: "run.keep_awake" }]);
   });
 
