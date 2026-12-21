@@ -5,6 +5,7 @@ import type { Ledger } from "./ledger/schema.js";
 import { LedgerStore, readLedger } from "./ledger/store.js";
 import { hoursFrom, nextClockTime } from "./run/deadline.js";
 import { listRunIds, runPaths } from "./run/runDir.js";
+import { runNight } from "./run/night.js";
 import { runCrew } from "./run/orchestrator.js";
 import { statusLines } from "./run/status.js";
 import { DEFAULT_PORT, parsePort, startWatch } from "./watch/index.js";
@@ -64,6 +65,14 @@ program
       endsAt: flags.until ?? flags.hours,
     });
     process.exitCode = exitCode;
+  });
+
+program
+  .command("night")
+  .description("The real run: all enabled targets, waiting out usage limits, then a local commit of the run's files. Never pushes this repo.")
+  .addOption(new Option("--until <HH:MM>", "start no new turn after this local time").argParser(endTimeParser(nextClockTime)).makeOptionMandatory())
+  .action(async (flags: { until: Date }) => {
+    process.exitCode = await runNight(loadConfig(), flags.until);
   });
 
 program
