@@ -33,6 +33,9 @@ import { LowDiskError, assertFreeDisk } from "../util/disk.js";
 import { runCommand } from "../util/exec.js";
 import { fileRunner } from "../util/runFile.js";
 import { settleWithin } from "../util/timeout.js";
+import { crewChildren } from "../util/children.js";
+import { watchClock } from "./clockJump.js";
+import { keepAwake } from "./keepAwake.js";
 import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
 import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
 import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
@@ -333,6 +336,8 @@ function usageWaitDeps(ctx: RunContext): UsageWaitDeps {
 export async function runCrew(config: CrewConfig, options: RunOptions): Promise<number> {
   const targets = selectTargets(config, options.target);
   const ctx = await openRun(config, targets.map((t) => t.name), options);
+  keepAwake(ctx.log);
+  watchClock(ctx.log, () => crewChildren.list());
   const waiting = usageWaitDeps(ctx);
   const { endsAt } = waiting;
   await resumeWait(waiting);
