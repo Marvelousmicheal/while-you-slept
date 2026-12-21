@@ -1,4 +1,5 @@
 import { IMPACTS, type Issue, type IssueState } from "../../ledger/schema.js";
+import { groupProblems } from "../../ledger/problems.js";
 import { stableId } from "../../util/hash.js";
 import { FIX_BRANCH_PREFIX } from "../../vcs/git.js";
 
@@ -11,10 +12,6 @@ export interface IssueGroup {
   slug: string;
   branch: string;
   issues: Issue[];
-}
-
-export function groupKey(issue: Issue): string {
-  return issue.sourceFile?.path ?? `rule:${issue.rule}`;
 }
 
 function slugify(text: string): string {
@@ -46,13 +43,8 @@ function worstImpact(issues: readonly Issue[]): number {
 }
 
 export function groupIssues(issues: readonly Issue[], target: string, states: readonly IssueState[] = FIXABLE_STATES): IssueGroup[] {
-  const byKey = new Map<string, Issue[]>();
-  for (const issue of issues) {
-    if (issue.target !== target || !states.includes(issue.state)) continue;
-    const key = groupKey(issue);
-    byKey.set(key, [...(byKey.get(key) ?? []), issue]);
-  }
-  const groups = [...byKey].map(([key, members]) => {
+  const matching = issues.filter((issue) => issue.target === target && states.includes(issue.state));
+  const groups = groupProblems(matching).map(({ key, issues: members }) => {
     // The Fixer may have moved the group to a suffixed branch, since the default one's PR was merged.
     const branch = members.find((issue) => issue.branch)?.branch ?? branchName(target, key);
     return { key, file: members[0]?.sourceFile?.path ?? null, slug: branchSlug(branch), branch, issues: members };

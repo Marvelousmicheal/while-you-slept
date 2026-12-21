@@ -1,5 +1,6 @@
 import type { LedgerStore } from "../../ledger/store.js";
-import { advanceStage, countHeldGroups, isStillOpen, isTerminal, reached, targetRecord } from "../../ledger/transitions.js";
+import { groupProblems, isProblemHeld, isProblemOpen } from "../../ledger/problems.js";
+import { advanceStage, isTerminal, reached, targetRecord } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import { writeFileAtomic } from "../../util/atomicWrite.js";
 import { renderReport } from "./render.js";
@@ -37,9 +38,10 @@ export async function runReporter(deps: ReporterDeps): Promise<ReporterHandoff> 
   const unfinished = issues.filter((i) => !isTerminal(i.state)).length;
   if (unfinished === 0) await deps.ledger.update((draft) => advanceStage(targetRecord(draft, deps.target), "done", new Date().toISOString()));
   await writeReport(deps.ledger, deps.order, deps.reportPath);
-  const open = issues.filter(isStillOpen).length;
-  const held = countHeldGroups(issues);
-  const notes = [...(open > 0 ? [`${open} issues still open`] : []), ...(held > 0 ? [`${held} passed checks, PR held`] : [])];
-  deps.log.info("report.written", { message: notes.length === 0 ? deps.reportPath : `${deps.reportPath} (${notes.join(", ")})`, issues: issues.length, open, held });
+  const problems = groupProblems(issues);
+  const open = problems.filter(isProblemOpen).length;
+  const held = problems.filter(isProblemHeld).length;
+  const notes = [...(open > 0 ? [`${open} problems still open`] : []), ...(held > 0 ? [`${held} passed checks, PR held`] : [])];
+  deps.log.info("report.written", { message: notes.length === 0 ? deps.reportPath : `${deps.reportPath} (${notes.join(", ")})`, problems: problems.length, issues: issues.length, open, held });
   return { role: "reporter", target: deps.target, reportPath: deps.reportPath, issues: issues.length };
 }

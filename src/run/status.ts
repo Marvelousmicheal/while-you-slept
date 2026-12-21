@@ -1,5 +1,5 @@
 import { IMPACTS, ISSUE_STATES, type Issue, type Ledger, type Schedule, type TargetRecord } from "../ledger/schema.js";
-import { countHeldGroups, isHeld, isStillOpen } from "../ledger/transitions.js";
+import { formatCount, groupProblems, isProblemHeld, isProblemOpen, problemCount } from "../ledger/problems.js";
 
 function count<T extends string>(keys: readonly T[], values: readonly T[]): string {
   return keys.map((k) => `${k} ${values.filter((v) => v === k).length}`).join(", ");
@@ -7,14 +7,16 @@ function count<T extends string>(keys: readonly T[], values: readonly T[]): stri
 
 function targetLines(record: TargetRecord, issues: readonly Issue[]): string[] {
   const audited = record.pages.filter((p) => p.audited).length;
-  const held = issues.filter(isHeld).length;
+  const problems = groupProblems(issues);
+  const held = problems.filter(isProblemHeld);
+  const elements = (kind: Issue["kind"]): string => formatCount(issues.filter((i) => i.kind === kind).length);
   return [
     "",
     `${record.name}  stage: ${record.stage}  pages audited: ${audited}/${record.pages.length}`,
-    `  issues: ${issues.length} (a11y ${issues.filter((i) => i.kind === "a11y").length}, seo ${issues.filter((i) => i.kind === "seo").length})`,
-    `  by state: ${count(ISSUE_STATES, issues.map((i) => i.state))}`,
-    `  still open: ${issues.filter(isStillOpen).length}; passed checks, PR held: ${countHeldGroups(issues)} group(s), ${held} issue(s)`,
-    `  by impact: ${count(IMPACTS, issues.map((i) => i.impact))}`,
+    `  ${problemCount(issues)} (a11y ${elements("a11y")}, seo ${elements("seo")})`,
+    `  problems by state: ${count(ISSUE_STATES, problems.map((p) => p.state))}`,
+    `  problems still open: ${problems.filter(isProblemOpen).length}; passed checks, PR held: ${held.length}`,
+    `  elements by impact: ${count(IMPACTS, issues.map((i) => i.impact))}`,
   ];
 }
 

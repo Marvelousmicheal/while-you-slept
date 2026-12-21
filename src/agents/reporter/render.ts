@@ -1,6 +1,7 @@
 import { IMPACTS, type Issue, type Ledger, type TargetRecord } from "../../ledger/schema.js";
 import { pathSlug } from "../../util/hash.js";
-import { countHeldGroups, countPullRequests, isAlreadyProposed, isHeld, isStillOpen } from "../../ledger/transitions.js";
+import { countOf, formatCount, groupProblems, isProblemHeld, isProblemOpen, problemCount, type Problem } from "../../ledger/problems.js";
+import { countPullRequests, isAlreadyProposed, isHeld } from "../../ledger/transitions.js";
 import { formatDuration } from "../../util/time.js";
 
 const IMPACT_ORDER = [...IMPACTS].reverse();
@@ -12,10 +13,6 @@ function cell(text: string): string {
 function average(values: readonly (number | null)[]): string {
   const nums = values.filter((v): v is number => v !== null);
   return nums.length === 0 ? "n/a" : String(Math.round(nums.reduce((a, b) => a + b, 0) / nums.length));
-}
-
-function plural(n: number, word: string, many = `${word}s`): string {
-  return `${n} ${n === 1 ? word : many}`;
 }
 
 function groupBy(issues: readonly Issue[], key: (issue: Issue) => string): Map<string, Issue[]> {
@@ -43,7 +40,7 @@ function issueTable(issues: readonly Issue[]): string[] {
   if (issues.length === 0) return ["No issues found."];
   const rules = new Map<string, Issue[]>();
   for (const issue of [...issues].sort(byImpactThenRule)) rules.set(issue.rule, [...(rules.get(issue.rule) ?? []), issue]);
-  const lines = ["| Impact | Kind | Rule | Issues | Pages | Example | Likely source |", "|---|---|---|---|---|---|---|"];
+  const lines = ["| Impact | Kind | Rule | Elements | Pages | Example | Likely source |", "|---|---|---|---|---|---|---|"];
   for (const [rule, group] of rules) {
     const first = group[0];
     if (!first) continue;
@@ -51,7 +48,7 @@ function issueTable(issues: readonly Issue[]): string[] {
     const source = first.sourceFile ? `\`${first.sourceFile.path}\` (${first.sourceFile.confidence})` : "unknown";
     const ruleCell = first.helpUrl ? `[${rule}](${first.helpUrl})` : rule;
     const example = first.kind === "seo" ? cell(first.message) : `\`${cell(first.selector)}\``;
-    lines.push(`| ${first.impact} | ${kindCell(first)} | ${ruleCell} | ${group.length} | ${pagesCell(pages)} | ${example} | ${source} |`);
+    lines.push(`| ${first.impact} | ${kindCell(first)} | ${ruleCell} | ${formatCount(group.length)} | ${pagesCell(pages)} | ${example} | ${source} |`);
   }
   return lines;
 }
@@ -79,7 +76,7 @@ function targetSection(record: TargetRecord, issues: readonly Issue[]): string[]
     "",
     ...siteChecks(record),
     "",
-    `### Issues found (${issues.length})`,
+    `### Found ${problemCount(issues)}`,
     "",
     ...issueTable(issues),
     "",
@@ -90,8 +87,8 @@ function targetSection(record: TargetRecord, issues: readonly Issue[]): string[]
   return lines;
 }
 
-function stateSection(title: string, issues: readonly Issue[], line: (issue: Issue) => string): string[] {
-  return [`## ${title}`, "", ...(issues.length === 0 ? ["None yet."] : issues.map(line)), ""];
+function humanSection(problems: readonly Problem[]): string[] {
+  return ["## Needs a human", "", ...(problems.length === 0 ? ["None yet."] : problems.flatMap(humanLines)), ""];
 }
 
 function sonarCell(issue: Issue): string {
@@ -143,13 +140,18 @@ function heldSection(ledger: Ledger): string[] {
   return [...lines, ""];
 }
 
-function humanLine(issue: Issue): string {
-  const pr = issue.prUrl ? ` (PR: ${issue.prUrl})` : "";
-  return `- ${issue.rule} on ${issue.target}${issue.sourceFile ? ` in \`${issue.sourceFile.path}\`` : ""}: ${issue.reason ?? ""}${pr}`;
+function humanLines({ issues }: Problem): string[] {
+  const stuck = issues.filter((issue) => issue.state === "needs_human");
+  const [first] = stuck;
+  if (!first) return [];
+  const pr = first.prUrl ? ` (PR: ${first.prUrl})` : "";
+  const elements = stuck.length > 1 ? ` (${countOf(stuck.length, "element")})` : "";
+  const { rules, file } = groupCells(stuck, first);
+  return [`- ${rules} on ${first.target}${first.sourceFile ? ` in ${file}` : ""}${elements}: ${first.reason ?? ""}${pr}`];
 }
 
 function turnsText(ledger: Ledger): string {
-  return Object.entries(ledger.schedule.turns).map(([name, n]) => `${name}: ${plural(n, "turn")}`).join(", ");
+  return Object.entries(ledger.schedule.turns).map(([name, n]) => `${name}: ${countOf(n, "turn")}`).join(", ");
 }
 
 /** Built from the ledger alone, so `crew report` can rewrite it at any time. */
@@ -159,21 +161,23 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
   const pages = records.reduce((sum, r) => sum + r.pages.filter((p) => p.audited && !p.error).length, 0);
   const a11y = ledger.issues.filter((i) => i.kind === "a11y").length;
   const prs = countPullRequests(ledger.issues);
-  const human = ledger.issues.filter((i) => i.state === "needs_human");
-  const held = countHeldGroups(ledger.issues);
-  const open = ledger.issues.filter(isStillOpen).length;
+  const problems = groupProblems(ledger.issues);
+  const human = problems.filter((problem) => problem.state === "needs_human");
+  const held = problems.filter(isProblemHeld).length;
+  const open = problems.filter(isProblemOpen).length;
   const end = ledger.endedAt ?? generatedAt;
   const lines = [
     `# Morning report: ${ledger.runId}`,
     "",
     "Good morning. Here is what happened while you were asleep.",
     "",
-    `**${plural(pages, "page")} audited on ${plural(records.length, "site")}: ${plural(ledger.issues.length, "issue")} found (${a11y} accessibility, ${ledger.issues.length - a11y} SEO), ${plural(prs, "pull request")} opened, ${plural(held, "fix", "fixes")} passed checks with the PR held, ${human.length} need a human, ${open} still open.**`,
+    `**${countOf(pages, "page")} audited on ${countOf(records.length, "site")}: ${problemCount(ledger.issues)} found (${formatCount(a11y)} accessibility, ${formatCount(ledger.issues.length - a11y)} SEO), ${countOf(prs, "pull request")} opened, ${countOf(held, "fix", "fixes")} passed checks with the PR held, ${human.length} need a human, ${open} still open.**`,
     "",
     `- Started: ${ledger.startedAt}`,
     `- ${ledger.endedAt ? "Ended" : "Report written"}: ${end}`,
     `- Duration: ${formatDuration(Date.parse(end) - Date.parse(ledger.startedAt))}`,
     ...(ledger.schedule.round > 0 ? [`- Rounds of turns between sites: ${ledger.schedule.round} (${turnsText(ledger)})`] : []),
+    ...(ledger.usageLimit ? [`- Last usage limit: hit at ${ledger.usageLimit.hitAt}, resets at ${ledger.usageLimit.resetsAt ?? "an unknown time"}`] : []),
     `- Resumes: ${ledger.resumes.length === 0 ? "none" : ledger.resumes.length}`,
     ...ledger.resumes.map((r) => `  - ${r.at}: ${r.message}`),
     "",
@@ -181,6 +185,6 @@ export function renderReport(ledger: Ledger, order: readonly string[], generated
   for (const record of records) lines.push(...targetSection(record, ledger.issues.filter((i) => i.target === record.name)));
   lines.push(...fixesSection(ledger));
   lines.push(...heldSection(ledger));
-  lines.push(...stateSection("Needs a human", human, humanLine));
+  lines.push(...humanSection(human));
   return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
 }

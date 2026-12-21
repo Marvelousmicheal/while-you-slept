@@ -5,6 +5,7 @@ import { alreadyProposedReason, emptyTargetRecord, HELD_REASON, upsertIssue } fr
 import { candidate, page } from "./helpers.js";
 
 const START = "2026-12-17T22:00:00.000Z";
+const LOGO = { path: "src/Logo.tsx", confidence: "high" as const, matchedOn: ["logo"] };
 
 function ledger() {
   const l = newLedger("2026-12-17", START);
@@ -16,7 +17,7 @@ function ledger() {
     pages: [page("/", { audited: true, a11yScore: 80, seoScore: 90, screenshot: "screenshots/site/index.png" }), page("/x", { audited: true, error: "HTTP 500" })],
     siteChecks: { robots: { ok: false, problems: ["robots.txt has no Sitemap line"] }, sitemap: { ok: true, problems: [] } },
   };
-  upsertIssue(l, candidate({ target: "site", helpUrl: "https://dequeuniversity.com/rules/axe/4.10/image-alt", sourceFile: { path: "src/Logo.tsx", confidence: "high", matchedOn: ["logo"] } }), START);
+  upsertIssue(l, candidate({ target: "site", helpUrl: "https://dequeuniversity.com/rules/axe/4.10/image-alt", sourceFile: LOGO }), START);
   upsertIssue(l, candidate({ target: "site", kind: "seo", rule: "seo-h1-missing", impact: "moderate", selector: "body", message: "No | h1", pages: ["/", "/a", "/b", "/c"], key: "seo-h1-missing" }), START);
   return l;
 }
@@ -30,8 +31,15 @@ describe("renderReport", () => {
       "",
       "Good morning. Here is what happened while you were asleep.",
       "",
-      "**1 page audited on 1 site: 2 issues found (1 accessibility, 1 SEO), 0 pull requests opened, 0 fixes passed checks with the PR held, 0 need a human, 2 still open.**",
+      "**1 page audited on 1 site: 2 problems on 2 elements found (1 accessibility, 1 SEO), 0 pull requests opened, 0 fixes passed checks with the PR held, 0 need a human, 2 still open.**",
     ]);
+  });
+
+  it("names the last usage limit and its reset", () => {
+    const l = ledger();
+    l.usageLimit = { hitAt: START, resetsAt: "2026-12-18T02:00:00.000Z", waitingUntil: null };
+    expect(renderReport(l, ["site"], START)).toContain(`- Last usage limit: hit at ${START}, resets at 2026-12-18T02:00:00.000Z`);
+    expect(report).not.toContain("usage limit");
   });
 
   it("lists timing and resumes", () => {
@@ -65,6 +73,19 @@ describe("renderReport", () => {
     expect(text).toContain("- seo-h1-missing on site: Gatekeeper: tests failed");
   });
 
+  it("counts problems, not elements, in the headline, the target's heading and the needs-a-human list", () => {
+    const l = newLedger("2026-12-20", START);
+    l.targets.site = emptyTargetRecord("site");
+    for (let i = 0; i < 1200; i += 1) upsertIssue(l, candidate({ rule: "color-contrast", selector: `#c${i}` }), START);
+    upsertIssue(l, candidate({ rule: "label", selector: "input", sourceFile: LOGO }), START);
+    for (const issue of l.issues.slice(0, 1200)) Object.assign(issue, { state: "needs_human", reason: "tests failed" });
+    const text = renderReport(l, ["site"], START);
+    expect(text).toContain("2 problems on 1,201 elements found (1,201 accessibility, 0 SEO)");
+    expect(text).toContain("1 need a human, 1 still open.");
+    expect(text).toContain("### Found 2 problems on 1,201 elements");
+    expect(text.match(/^- color-contrast on site.*$/gm)).toEqual(["- color-contrast on site (1,200 elements): tests failed"]);
+  });
+
   it("shows whether an SEO issue came from the raw or the rendered page", () => {
     const l = ledger();
     upsertIssue(l, candidate({ kind: "seo", rule: "seo-canonical-missing", impact: "moderate", selector: "head", message: "No canonical", key: "seo-canonical-missing", seoSource: "rendered" }), START);
@@ -76,7 +97,7 @@ describe("renderReport", () => {
 
   it("lists a group held by --no-pr as passed checks, PR held, and not as still open", () => {
     const l = ledger();
-    for (const issue of l.issues) Object.assign(issue, { state: "verifying", branch: "night-shift/site/logo-abc123", attempts: 1, reason: HELD_REASON });
+    for (const issue of l.issues) Object.assign(issue, { state: "verifying", branch: "night-shift/site/logo-abc123", attempts: 1, reason: HELD_REASON, sourceFile: LOGO });
     const text = renderReport(l, ["site"], "2026-12-18T06:00:00.000Z");
     expect(text).toContain("0 pull requests opened, 1 fix passed checks with the PR held, 0 need a human, 0 still open.");
     expect(text).toContain("## Passed checks, PR held");
@@ -91,7 +112,7 @@ describe("renderReport", () => {
     }
     l.schedule = { round: 2, current: null, finished: ["confs.tech"], turns: { "confs.tech": 2, thesvg: 2, "kana-dojo": 1 } };
     const text = renderReport(l, ["confs.tech", "thesvg", "kana-dojo"], "2026-12-20T06:00:00.000Z");
-    expect(text).toContain("**3 pages audited on 3 sites: 3 issues found");
+    expect(text).toContain("**3 pages audited on 3 sites: 3 problems on 3 elements found");
     expect(text.match(/^## (confs\.tech|thesvg|kana-dojo)$/gm)).toEqual(["## confs.tech", "## thesvg", "## kana-dojo"]);
     expect(text).toContain("- Rounds of turns between sites: 2 (confs.tech: 2 turns, thesvg: 2 turns, kana-dojo: 1 turn)");
   });

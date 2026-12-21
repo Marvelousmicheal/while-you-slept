@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newLedger } from "../src/ledger/store.js";
-import { countHeldGroups, emptyTargetRecord, HELD_REASON, isHeld, isStillOpen, upsertIssue } from "../src/ledger/transitions.js";
+import { groupProblems, isProblemHeld } from "../src/ledger/problems.js";
+import { emptyTargetRecord, HELD_REASON, isHeld, isStillOpen, upsertIssue } from "../src/ledger/transitions.js";
 import { statusLines } from "../src/run/status.js";
 import { candidate } from "./helpers.js";
 
@@ -9,8 +10,9 @@ const START = "2026-12-17T22:00:00.000Z";
 function ledgerWithHeldGroup() {
   const l = newLedger("2026-12-17", START);
   l.targets.site = emptyTargetRecord("site");
-  upsertIssue(l, candidate({ rule: "image-alt" }), START);
-  upsertIssue(l, candidate({ rule: "label", selector: "input" }), START);
+  const sourceFile = { path: "src/App.js", confidence: "high" as const, matchedOn: ["logo"] };
+  upsertIssue(l, candidate({ rule: "image-alt", sourceFile }), START);
+  upsertIssue(l, candidate({ rule: "label", selector: "input", sourceFile }), START);
   upsertIssue(l, candidate({ rule: "region", selector: "main" }), START);
   upsertIssue(l, candidate({ rule: "list", selector: "ul" }), START);
   const [a, b, c, d] = l.issues;
@@ -28,7 +30,7 @@ describe("held groups", () => {
   it("counts a group held by --no-pr once, and its issues as not still open", () => {
     expect(l.issues.map(isHeld)).toEqual([true, true, false, false]);
     expect(l.issues.map(isStillOpen)).toEqual([false, false, true, false]);
-    expect(countHeldGroups(l.issues)).toBe(1);
+    expect(groupProblems(l.issues).filter(isProblemHeld)).toHaveLength(1);
   });
 
   it("is no longer held once its PR is recorded", () => {
@@ -45,6 +47,11 @@ describe("held groups", () => {
   });
 
   it("shows in crew status as passed checks, PR held", () => {
-    expect(statusLines(l)).toContain("  still open: 1; passed checks, PR held: 1 group(s), 2 issue(s)");
+    expect(statusLines(l)).toContain("  problems still open: 1; passed checks, PR held: 1");
+  });
+
+  it("counts problems, with the elements as detail", () => {
+    expect(statusLines(l)).toContain("  3 problems on 4 elements (a11y 4, seo 0)");
+    expect(statusLines(l)).toContain("  problems by state: found 0, assigned 0, fixing 0, verifying 2, pr_opened 1, needs_human 0");
   });
 });
