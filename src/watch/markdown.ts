@@ -72,6 +72,12 @@ function cells(row: string): string[] {
     .map((cell) => cell.trim().replaceAll("\\|", "|"));
 }
 
+export function renderTable(label: string, head: readonly string[], rows: readonly (readonly string[])[]): string {
+  const th = head.map((cell) => `<th scope="col">${inline(cell)}</th>`).join("");
+  const body = rows.map((row) => `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join("")}</tr>`).join("");
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="${escapeHtml(label)}"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 interface ListLine {
   indent: number;
   ordered: boolean;
@@ -101,7 +107,16 @@ function renderList(items: readonly ListLine[]): string {
   return `<${tag}>${html}</${tag}>`;
 }
 
+/** Two sites can have the same heading, but ids and region names must be unique on the page. */
+function uniqueName(name: string, used: Map<string, number>, numbered: (name: string, n: number) => string): string {
+  const n = (used.get(name) ?? 0) + 1;
+  used.set(name, n);
+  return n === 1 ? name : numbered(name, n);
+}
+
 class BlockParser {
+  private readonly ids = new Map<string, number>();
+  private readonly labels = new Map<string, number>();
   private i = 0;
   private readonly out: string[] = [];
   private lastHeading = "Table";
@@ -143,17 +158,14 @@ class BlockParser {
     this.i++;
     const { level, text } = headingLine(line) ?? { level: 1, text: "" };
     this.lastHeading = text.replaceAll(/[`*]/g, "");
-    this.out.push(`<h${level} id="${slug(this.lastHeading)}">${inline(text)}</h${level}>`);
+    const id = uniqueName(slug(this.lastHeading), this.ids, (name, n) => `${name}-${n}`);
+    this.out.push(`<h${level} id="${id}">${inline(text)}</h${level}>`);
   }
 
   private table(): void {
     const [head = "", , ...rows] = this.takeWhile((line) => line.trim().startsWith("|"));
-    const th = cells(head).map((cell) => `<th scope="col">${inline(cell)}</th>`).join("");
-    const body = rows.map((row) => `<tr>${cells(row).map((cell) => `<td>${inline(cell)}</td>`).join("")}</tr>`).join("");
-    const label = escapeHtml(this.lastHeading);
-    this.out.push(
-      `<div class="table-scroll" role="region" tabindex="0" aria-label="${label}"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`,
-    );
+    const label = uniqueName(this.lastHeading, this.labels, (name, n) => `${name}, table ${n}`);
+    this.out.push(renderTable(label, cells(head), rows.map((row) => cells(row))));
   }
 
   private list(): void {

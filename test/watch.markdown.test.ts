@@ -54,6 +54,13 @@ describe("markdown renderer", () => {
     expect(html).toContain("<tr><td><code>a|b</code></td><td>3</td></tr>");
   });
 
+  it("gives repeated headings and their tables unique ids and names", () => {
+    const section = "### Found 1 problem\n\n| Rule |\n|---|\n| a |\n";
+    const html = renderMarkdown(`${section}\n${section}`);
+    expect([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])).toEqual(["found-1-problem", "found-1-problem-2"]);
+    expect([...html.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(["Found 1 problem", "Found 1 problem, table 2"]);
+  });
+
   it("renders paragraphs and nested lists", () => {
     expect(renderMarkdown("one\ntwo\n\nthree")).toBe("<p>one two</p>\n<p>three</p>");
     expect(renderMarkdown("- a\n  - b\n- c\n\n1. x\n2. y")).toBe("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>\n<ol><li>x</li><li>y</li></ol>");

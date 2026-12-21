@@ -141,7 +141,7 @@ describe("watch server", () => {
     expect(report.status).toBe(200);
     expect(report.headers.get("content-type")).toMatch(/text\/html/);
     const html = await report.text();
-    expect(html).toContain('<h1 id="morning-report-2026-12-17">Morning report: 2026-12-17</h1>');
+    expect(html).toContain('<h1 id="morning-report-thursday-december-17-2026">Morning report: Thursday, December 17, 2026</h1>');
     expect(html).toContain("&lt;script&gt;x&lt;/script&gt; <strong>7 issues</strong>");
     expect(html).toContain('<link rel="stylesheet" href="/dashboard.css">');
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
