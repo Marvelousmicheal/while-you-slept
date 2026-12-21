@@ -17,6 +17,5 @@ Unit tests for the freshness decision (fresh, missing marker, other sha, dirty t
 
 You cannot run the real crew in your sandbox; I will run the end-to-end test.
 
-Commit in small steps with clear messages ending with:
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+Commit in small steps with clear messages, with no co-author or AI attribution lines.
 Do not push.

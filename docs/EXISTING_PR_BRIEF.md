@@ -21,6 +21,5 @@ The morning report and the dashboard count these as PRs ("already open" can be a
 
 Unit tests for each case (open, closed, merged, branch without PR, `gh` failing) with a mocked `gh`, and that open and closed cases never call `tirion` and use no fix slot. `pnpm test`, `pnpm typecheck` and `pnpm lint` must pass. Follow the comment rule in `docs/TIRION_KICKOFF.md`.
 
-Commit in small steps with clear messages ending with:
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+Commit in small steps with clear messages, with no co-author or AI attribution lines.
 Do not push.

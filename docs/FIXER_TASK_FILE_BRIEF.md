@@ -14,6 +14,5 @@ In a real run the Fixer handed Tirion a color-contrast issue whose selector is `
 
 Unit tests: the command uses `--prompt @<abs path>` and the file holds the task; a task containing `$`, backticks, `$(...)`, `a[href$="x"]` and newlines never reaches argv; a flagged argument fails before launch; a sandbox refusal keeps the group `assigned` without using an attempt. Mock the subagent runner. `pnpm test`, `pnpm typecheck` and `pnpm lint` must pass. Follow the comment rule in `docs/TIRION_KICKOFF.md`.
 
-Commit in small steps with clear messages ending with:
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+Commit in small steps with clear messages, with no co-author or AI attribution lines.
 Do not push.

@@ -27,6 +27,5 @@ Unit tests with vitest for: grouping issues, branch naming, the Fixer command bu
 
 You cannot launch Chromium or run the real crew in your sandbox. Do not try; I will run the end-to-end test and send you any failures.
 
-Commit in small steps with clear messages, ending each message with:
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+Commit in small steps with clear messages, with no co-author or AI attribution lines.
 Do not push.

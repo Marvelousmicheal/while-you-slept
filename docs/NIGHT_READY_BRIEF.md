@@ -23,6 +23,5 @@ KanaDojo's `next start` wrote 176 `server.output` lines to `log.jsonl`. Send bui
 
 Unit tests for: the "quota exhausted" message and reset parsing (absolute time, relative time, none), the wait decision against `--until`, waiting with a heartbeat (fake clock), the problem counts, and server output going to its own file. `pnpm test`, `pnpm typecheck` and `pnpm lint` must pass. Follow the comment rule in `docs/TIRION_KICKOFF.md`. Test runs use confs.tech only.
 
-Commit in small steps with clear messages ending with:
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+Commit in small steps with clear messages, with no co-author or AI attribution lines.
 Do not push.

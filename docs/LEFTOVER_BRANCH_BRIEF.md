@@ -14,6 +14,5 @@ When a fix branch already exists with commits ahead of `main` but has no PR (an 
 
 Unit tests for: an existing branch ahead of `main` goes to the Gatekeeper without calling `tirion`; a failed check then calls `tirion` with the reason; an unchanged attempt on a branch ahead of `main` goes to the Gatekeeper; a fresh branch behaves as before. `pnpm test`, `pnpm typecheck` and `pnpm lint` must pass. Follow the comment rule in `docs/TIRION_KICKOFF.md`.
 
-Commit in small steps with clear messages ending with:
-`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+Commit in small steps with clear messages, with no co-author or AI attribution lines.
 Do not push.
