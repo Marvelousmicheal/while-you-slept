@@ -6,6 +6,7 @@ const config: CrewConfigInput = {
   model: "anthropic:claude-haiku-5-5",
   pageCap: 40,
   fixesPerTurn: 1,
+  waitForReset: false,
   runsDir: "runs",
   timeouts: {
     installMs: 10 * 60_000,

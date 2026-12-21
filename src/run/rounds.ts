@@ -31,6 +31,10 @@ export interface RoundsDeps {
   noPr: boolean;
   /** Throws when the target cannot go on (a failed build, a server that never answers). */
   runTurn: (turn: Turn) => Promise<TurnOutcome>;
+  /** Called after a turn that hit a usage limit; true when the limit has reset and fixes can go on. */
+  waitForReset?: () => Promise<boolean>;
+  /** True once the run's end has passed: the running turn finishes, but no new one starts. */
+  timeUp?: () => boolean;
 }
 
 export interface RoundsResult {
@@ -40,6 +44,8 @@ export interface RoundsResult {
 interface Budget {
   fixesLeft?: number;
   usageLimited: boolean;
+  /** A round cut short by a usage limit may change nothing without being stalled. */
+  waitedThisRound: boolean;
 }
 
 /** Each turn gets its own Omega journal, so a finished turn's tool results are never replayed as the next turn. */
@@ -104,6 +110,19 @@ function planTurn(ledger: Ledger, target: string): Pick<Turn, "number" | "workfl
   return { number: (ledger.schedule.turns[target] ?? 0) + 1, workflow: needsAudit(ledger, target) ? "full" : "fix", resumed: false };
 }
 
+async function handleUsageLimit(deps: RoundsDeps, budget: Budget): Promise<void> {
+  budget.usageLimited = true;
+  if (budget.fixesLeft === 0 || !(await deps.waitForReset?.())) return;
+  budget.usageLimited = false;
+  budget.waitedThisRound = true;
+}
+
+function isTimeUp(deps: RoundsDeps): boolean {
+  if (!deps.timeUp?.()) return false;
+  deps.log.info("run.time_up", { message: "the run's end has passed; no new turns" });
+  return true;
+}
+
 async function takeTurn(deps: RoundsDeps, budget: Budget, failed: Set<string>, round: number, target: string): Promise<void> {
   const snap = deps.ledger.snapshot();
   if (!hasWork(snap, target, canFix(budget), deps.noPr)) {
@@ -117,10 +136,11 @@ async function takeTurn(deps: RoundsDeps, budget: Budget, failed: Set<string>, r
   });
   const turn: Turn = { round, target, ...plan, maxFixes: turnFixes(budget, deps.fixesPerTurn) };
   deps.log.info("turn.start", { message: `round ${round}: ${target}, turn ${plan.number} (${plan.workflow})`, ...turn });
+  let usageLimited = false;
   try {
     const outcome = await deps.runTurn(turn);
     if (budget.fixesLeft !== undefined) budget.fixesLeft = Math.max(0, budget.fixesLeft - outcome.fixesUsed);
-    if (outcome.usageLimited) budget.usageLimited = true;
+    usageLimited = outcome.usageLimited;
   } catch (error) {
     failed.add(target);
     deps.log.error("target.failed", { message: `${errorText(error)}; skipping ${target} for the rest of this run`, target, round, turn: plan.number });
@@ -129,20 +149,22 @@ async function takeTurn(deps: RoundsDeps, budget: Budget, failed: Set<string>, r
     draft.schedule.current = null;
     draft.schedule.finished = [...new Set([...draft.schedule.finished, target])];
   });
+  // Only once the turn is closed in the ledger, so a restart during the wait does not replay it.
+  if (usageLimited) await handleUsageLimit(deps, budget);
 }
 
 /**
  * A night is a series of rounds: each target with work left takes one turn per round, in order, until
- * no target has work, the fix budget is spent or a usage limit is hit (targets still to be audited go on),
- * or a whole round changes nothing.
+ * no target has work, the fix budget is spent or a usage limit is hit and not waited out (targets still to
+ * be audited go on), the run's end passes, or a whole round changes nothing.
  */
 export async function runRounds(deps: RoundsDeps): Promise<RoundsResult> {
-  const budget: Budget = { fixesLeft: deps.maxFixes, usageLimited: false };
+  const budget: Budget = { fixesLeft: deps.maxFixes, usageLimited: false, waitedThisRound: false };
   const failed = new Set<string>();
   let resuming = true;
   for (;;) {
     const eligible = deps.order.filter((t) => !failed.has(t) && hasWork(deps.ledger.snapshot(), t, canFix(budget), deps.noPr));
-    if (eligible.length === 0) break;
+    if (eligible.length === 0 || isTimeUp(deps)) break;
     const round = await startRound(deps.ledger, resuming);
     resuming = false;
     const finished = deps.ledger.snapshot().schedule.finished;
@@ -150,8 +172,12 @@ export async function runRounds(deps: RoundsDeps): Promise<RoundsResult> {
     if (queue.length === 0) continue;
     deps.log.info("round.start", { message: `round ${round}: ${queue.join(", ")}`, round, targets: queue });
     const before = progressMark(deps.ledger.snapshot());
-    for (const target of queue) await takeTurn(deps, budget, failed, round, target);
-    if (progressMark(deps.ledger.snapshot()) === before) {
+    budget.waitedThisRound = false;
+    for (const target of queue) {
+      if (isTimeUp(deps)) return { failed: [...failed] };
+      await takeTurn(deps, budget, failed, round, target);
+    }
+    if (!budget.waitedThisRound && progressMark(deps.ledger.snapshot()) === before) {
       deps.log.warn("round.stalled", { message: `round ${round} changed nothing; stopping`, round });
       break;
     }

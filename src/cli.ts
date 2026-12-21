@@ -1,8 +1,9 @@
-import { Command, InvalidArgumentError } from "commander";
+import { Command, InvalidArgumentError, Option } from "commander";
 import { writeReport } from "./agents/reporter/index.js";
 import { loadConfig } from "./config/load.js";
 import type { Ledger } from "./ledger/schema.js";
 import { LedgerStore, readLedger } from "./ledger/store.js";
+import { hoursFrom, nextClockTime } from "./run/deadline.js";
 import { listRunIds, runPaths } from "./run/runDir.js";
 import { runCrew } from "./run/orchestrator.js";
 import { statusLines } from "./run/status.js";
@@ -16,11 +17,29 @@ async function latestLedger(runsDir: string, runId?: string): Promise<{ ledger: 
   return { ledger, runId: id };
 }
 
-
 function parseMaxFixes(value: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) throw new InvalidArgumentError("must be a whole number, 0 or more");
   return n;
+}
+
+function endTimeParser(parse: (value: string, now: Date) => Date): (value: string) => Date {
+  return (value) => {
+    try {
+      return parse(value, new Date());
+    } catch (error) {
+      throw new InvalidArgumentError(error instanceof Error ? error.message : String(error));
+    }
+  };
+}
+
+interface RunFlags {
+  target?: string;
+  maxFixes?: number;
+  pr: boolean;
+  waitForReset?: boolean;
+  until?: Date;
+  hours?: Date;
 }
 
 const program = new Command()
@@ -33,8 +52,17 @@ program
   .option("-t, --target <name>", "run one target only")
   .option("--max-fixes <n>", "fix at most this many issue groups in this run", parseMaxFixes)
   .option("--no-pr", "stop after the Gatekeeper's checks: no push, no pull request")
-  .action(async (options: { target?: string; maxFixes?: number; pr: boolean }) => {
-    process.exitCode = await runCrew(loadConfig(), { target: options.target, maxFixes: options.maxFixes, noPr: !options.pr });
+  .option("--wait-for-reset", "on a usage limit, sleep until it resets, then carry on")
+  .addOption(new Option("--until <HH:MM>", "start no new turn after this local time").argParser(endTimeParser(nextClockTime)).conflicts("hours"))
+  .addOption(new Option("--hours <n>", "start no new turn after this many hours").argParser(endTimeParser(hoursFrom)))
+  .action(async (flags: RunFlags) => {
+    process.exitCode = await runCrew(loadConfig(), {
+      target: flags.target,
+      maxFixes: flags.maxFixes,
+      noPr: !flags.pr,
+      waitForReset: flags.waitForReset,
+      endsAt: flags.until ?? flags.hours,
+    });
   });
 
 program

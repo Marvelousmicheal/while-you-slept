@@ -101,6 +101,8 @@ export const crewConfigSchema = z.object({
   fixScope: fixScopeSchema.default({}),
   /** Issue groups the Fixer handles in one target's turn before the next target's turn. */
   fixesPerTurn: z.number().int().positive().default(1),
+  /** On a usage limit, sleep until it resets and carry on, instead of ending the run without more fixes. */
+  waitForReset: z.boolean().default(false),
   targets: z.array(targetSchema).min(1),
 });
 

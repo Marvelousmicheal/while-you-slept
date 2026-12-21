@@ -33,6 +33,7 @@ import { runFile } from "../util/runFile.js";
 import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
 import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
 import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
+import { resumeWait, systemClock, waitForReset, type UsageWaitDeps } from "./usageWait.js";
 
 const now = (): string => new Date().toISOString();
 
@@ -41,6 +42,10 @@ export interface RunOptions {
   /** Most issue groups the Fixer starts in this run, over all targets. */
   maxFixes?: number;
   noPr: boolean;
+  /** Overrides `waitForReset` in the config. */
+  waitForReset?: boolean;
+  /** No new turn starts after this, and no usage limit is waited out past it. */
+  endsAt?: Date;
 }
 
 interface RunContext {
@@ -290,9 +295,23 @@ function targetNamed(targets: readonly TargetConfig[], name: string): TargetConf
   return target;
 }
 
+function usageWaitDeps(ctx: RunContext): UsageWaitDeps {
+  return {
+    enabled: ctx.options.waitForReset ?? ctx.config.waitForReset,
+    endsAt: ctx.options.endsAt?.getTime(),
+    ledger: ctx.ledger,
+    log: ctx.log,
+    clock: systemClock,
+    writeReport: () => writeReport(ctx.ledger, ctx.order, ctx.paths.report),
+  };
+}
+
 export async function runCrew(config: CrewConfig, options: RunOptions): Promise<number> {
   const targets = selectTargets(config, options.target);
   const ctx = await openRun(config, targets.map((t) => t.name), options);
+  const waiting = usageWaitDeps(ctx);
+  const { endsAt } = waiting;
+  await resumeWait(waiting);
   const { failed } = await runRounds({
     ledger: ctx.ledger,
     log: ctx.log,
@@ -301,6 +320,8 @@ export async function runCrew(config: CrewConfig, options: RunOptions): Promise<
     maxFixes: options.maxFixes,
     noPr: options.noPr,
     runTurn: (turn) => runTurn(ctx, targetNamed(targets, turn.target), turn),
+    waitForReset: () => waitForReset(waiting),
+    timeUp: () => endsAt !== undefined && Date.now() >= endsAt,
   });
   const failures = failed.length;
   const snap = ctx.ledger.snapshot();

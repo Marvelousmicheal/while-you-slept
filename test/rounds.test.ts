@@ -100,6 +100,68 @@ describe("runRounds", () => {
     expect(h.turns.map((t) => `${t.target}:${t.maxFixes}`)).toEqual(["a:1", "b:0", "c:0"]);
   });
 
+  it("carries on fixing with the next turn once the usage limit has reset", async () => {
+    const h = await harness(2);
+    const deps = h.deps();
+    const run = deps.runTurn;
+    let limited = true;
+    const steps: string[] = [];
+    deps.runTurn = async (turn) => {
+      steps.push(`${turn.target}:${turn.maxFixes}`);
+      return { ...(await run(turn)), usageLimited: limited };
+    };
+    deps.waitForReset = () => {
+      expect(h.ledger.snapshot().schedule.current).toBeNull();
+      steps.push("wait");
+      limited = false;
+      return Promise.resolve(true);
+    };
+    await runRounds(deps);
+    expect(steps).toEqual(["a:1", "wait", "b:1", "c:1", "a:1", "b:1", "c:1"]);
+  });
+
+  it("does not call a round stalled when a usage limit it waited out kept it from changing anything", async () => {
+    const h = await harness(1);
+    await h.ledger.update((draft) => {
+      for (const name of ORDER) advanceStage(targetRecord(draft, name), "audited", AT);
+      addGroups(draft, "a", 1);
+    });
+    const deps = h.deps();
+    const run = deps.runTurn;
+    let waits = 0;
+    deps.runTurn = (turn) => (waits === 0 ? Promise.resolve({ fixesUsed: 0, usageLimited: true }) : run(turn));
+    deps.waitForReset = () => Promise.resolve((waits += 1) > 0);
+    await runRounds(deps);
+    expect(waits).toBe(1);
+    expect(h.ledger.snapshot().issues[0]?.state).toBe("pr_opened");
+  });
+
+  it("audits the remaining targets without fixing when the limit is not waited out", async () => {
+    const h = await harness(2);
+    const deps = h.deps({ waitForReset: () => Promise.resolve(false) });
+    const run = deps.runTurn;
+    deps.runTurn = async (turn) => ({ ...(await run(turn)), usageLimited: turn.target === "a" });
+    await runRounds(deps);
+    expect(h.turns.map((t) => `${t.target}:${t.maxFixes}`)).toEqual(["a:1", "b:0", "c:0"]);
+  });
+
+  it("does not wait when --max-fixes is already spent", async () => {
+    const h = await harness(2);
+    let waits = 0;
+    const deps = h.deps({ maxFixes: 1, waitForReset: () => Promise.resolve((waits += 1) > 0) });
+    const run = deps.runTurn;
+    deps.runTurn = async (turn) => ({ ...(await run(turn)), usageLimited: true });
+    await runRounds(deps);
+    expect(waits).toBe(0);
+  });
+
+  it("starts no new turn once the run's end has passed", async () => {
+    const h = await harness(2);
+    await runRounds(h.deps({ timeUp: () => h.turns.length >= 2 }));
+    expect(h.calls()).toEqual(["a:1:full", "b:1:full"]);
+    expect(h.events().at(-1)?.event).toBe("run.time_up");
+  });
+
   it("logs a failed target and skips it for the rest of the run while the others go on", async () => {
     const h = await harness(2);
     const deps = h.deps();

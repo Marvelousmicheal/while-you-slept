@@ -135,6 +135,7 @@ export type CheckResult = z.infer<typeof checkResultSchema>;
 export type PageRecord = z.infer<typeof pageSchema>;
 export type TargetRecord = z.infer<typeof targetRecordSchema>;
 export type Ledger = z.infer<typeof ledgerSchema>;
+export type UsageLimit = z.infer<typeof usageLimitSchema>;
 export type Schedule = z.infer<typeof scheduleSchema>;
 export type TurnWorkflow = (typeof TURN_WORKFLOWS)[number];
 
