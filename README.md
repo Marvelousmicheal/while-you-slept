@@ -38,6 +38,32 @@ pnpm crew report                                   # write the morning report ag
 
 See [docs/PLAN.md](docs/PLAN.md) for the full design.
 
+## A whole night
+
+```sh
+pnpm crew night --until 07:00
+```
+
+This runs all enabled sites, waits out usage limits, starts no turn after the given time, and ends with a local commit of the run's ledger, log and reports (`Night Shift run <date>`). It never pushes. If the commit fails, the log says why and the files stay for you.
+
+Every run, also with `crew run`:
+
+- keeps a Mac awake with `caffeinate`, and logs `run.clock_jump` if the machine slept anyway;
+- skips a site's turn with `target.low_disk` when less than `minFreeDiskGb` (default 8) is free;
+- holds a lock, so a second crew cannot start on the same run. The lock of a killed crew is taken over, and what that crew left running is stopped first.
+
+## Pull the plug
+
+```sh
+pnpm crew plug-test                    # three kills on confs.tech, no pull requests
+pnpm crew plug-test --kills 2          # plus two at random moments
+pnpm crew plug-test --allow-prs        # the restarted runs may push and open PRs
+```
+
+This runs the real crew and kills it with `SIGKILL` during the audit, while Tirion is running and during the Gatekeeper's build or re-audit. It restarts the crew after each kill, lets the last run finish, then checks that nothing was lost or done twice. The kills, the resumes and the result of each check go to `runs/<date>/plug-test.md`, and the command exits with 1 if any check fails.
+
+It needs a run that has not audited the site yet, and at least one issue group without an earlier fix branch or pull request: the Fixer takes those over without starting Tirion, so there would be no Tirion run to kill.
+
 ## Fixer model and provider
 
 The Fixer runs [Tirion](https://www.tirioncode.com) headless in the target's folder:
@@ -88,4 +114,4 @@ This starts a small read-only dashboard on 127.0.0.1. It shows headline numbers,
 
 ## Status
 
-Phases 1 to 3 are built: scouting and auditing, fixes with Tirion verified by the Gatekeeper, and three sites taking turns. Phase 4 (hardening and a long dry run) is next.
+Phases 1 to 4 are built: scouting and auditing, fixes with Tirion verified by the Gatekeeper, three sites taking turns, and the hardening for a long night. The long dry run is next.
