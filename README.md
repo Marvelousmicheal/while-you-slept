@@ -113,6 +113,12 @@ This starts a small read-only dashboard on 127.0.0.1: tonight's numbers, a timel
 - [SonarQube Cloud](https://sonarcloud.io): quality gate on every change
 - [axe-core](https://github.com/dequelabs/axe-core), [Lighthouse](https://github.com/GoogleChrome/lighthouse) and [Playwright](https://playwright.dev): the audits
 
+Other AI tools: [Claude Code](https://claude.com/claude-code) helped with planning, writing the briefs Tirion built from, checking each phase end to end, and the dashboard's final redesign. Tirion wrote the agents.
+
 ## Status
 
 Phases 1 to 4 are built: scouting and auditing, fixes with Tirion verified by the Gatekeeper, three sites taking turns, and the hardening for a long night. The long dry run is next.
+
+## License
+
+[MIT](LICENSE)

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "An overnight crew of AI agents that audits, fixes and verifies accessibility and SEO issues.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18.0"
