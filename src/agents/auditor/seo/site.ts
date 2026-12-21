@@ -61,7 +61,7 @@ export function checkSitemap(response: FetchedText): CheckResult {
   return { ok: problems.length === 0, problems };
 }
 
-export async function fetchText(url: string): Promise<FetchedText> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: "follow" });
+export async function fetchText(url: string, timeoutMs: number): Promise<FetchedText> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
   return { status: response.status, contentType: response.headers.get("content-type") ?? "", body: await response.text() };
 }

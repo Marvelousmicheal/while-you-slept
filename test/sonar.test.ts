@@ -21,6 +21,7 @@ function options(responses: Response[], overrides: Partial<SonarPollOptions> = {
     pullRequest: 4,
     timeoutMs: 60_000,
     pollMs: 10_000,
+    requestMs: 30_000,
     fetch: fetchMock,
     sleep: (ms) => {
       clock += ms;

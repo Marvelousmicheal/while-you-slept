@@ -25,7 +25,7 @@ export interface BranchPr extends PullRequest {
 const PR_STATES: Readonly<Record<string, PrState>> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
 async function listPrs(gh: GitHub, branch: string): Promise<BranchPr[]> {
-  const out = await mustRun(gh.run, "gh", ["pr", "list", "--repo", gh.repo, "--head", branch, "--state", "all", "--json", "url,number,state"], { cwd: gh.cwd, timeoutMs: 60_000 });
+  const out = await mustRun(gh.run, "gh", ["pr", "list", "--repo", gh.repo, "--head", branch, "--state", "all", "--json", "url,number,state"], { cwd: gh.cwd });
   return prListSchema.parse(JSON.parse(out || "[]")).map((pr) => ({ url: pr.url, number: pr.number, state: PR_STATES[pr.state] ?? "closed" }));
 }
 
@@ -55,7 +55,7 @@ export async function createPr(gh: GitHub, branch: string, title: string, body: 
     gh.run,
     "gh",
     ["pr", "create", "--repo", gh.repo, "--base", BASE_BRANCH, "--head", branch, "--title", title, "--body", body],
-    { cwd: gh.cwd, timeoutMs: 2 * 60_000 },
+    { cwd: gh.cwd },
   );
   const url = out.split(/\s+/).find((word) => word.includes("/pull/"));
   const number = url ? prNumberFromUrl(url) : null;

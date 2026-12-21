@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Browser } from "playwright";
+import type { Browser, BrowserContext } from "playwright";
 import type { CrewConfig, TargetConfig } from "../../config/schema.js";
 import type { CheckResult, IssueCandidate, Ledger, PageRecord, SourceGuess } from "../../ledger/schema.js";
 import type { LedgerStore } from "../../ledger/store.js";
 import { advanceStage, reached, targetRecord, upsertIssue } from "../../ledger/transitions.js";
 import type { Logger } from "../../log/logger.js";
 import { pathSlug } from "../../util/hash.js";
+import { settleWithin, withTimeout } from "../../util/timeout.js";
 import { runAxe } from "./axe.js";
 import { checkPageSeo, duplicateTitleGroups, pageCheckSource } from "./seo/checks.js";
 import { checkRobots, checkSitemap, fetchText } from "./seo/site.js";
@@ -73,9 +74,9 @@ export interface SiteChecks {
   sitemap: CheckResult;
 }
 
-export async function checkSiteFiles(baseUrl: string): Promise<SiteChecks> {
-  const robots = checkRobots(await fetchText(new URL("/robots.txt", baseUrl).href));
-  const sitemap = checkSitemap(await fetchText(new URL("/sitemap.xml", baseUrl).href));
+export async function checkSiteFiles(baseUrl: string, timeoutMs: number): Promise<SiteChecks> {
+  const robots = checkRobots(await fetchText(new URL("/robots.txt", baseUrl).href, timeoutMs));
+  const sitemap = checkSitemap(await fetchText(new URL("/sitemap.xml", baseUrl).href, timeoutMs));
   return { robots, sitemap };
 }
 
@@ -98,7 +99,7 @@ export function siteCandidates(target: TargetConfig, checks: SiteChecks): IssueC
 async function auditSite(deps: AuditorDeps, baseUrl: string): Promise<void> {
   const { target, ledger, log } = deps;
   if (ledger.snapshot().targets[target.name]?.siteChecks.robots) return;
-  const checks = await checkSiteFiles(baseUrl);
+  const checks = await checkSiteFiles(baseUrl, deps.config.timeouts.fetchMs);
   const { robots, sitemap } = checks;
   await ledger.update((draft) => {
     targetRecord(draft, target.name).siteChecks = { robots, sitemap };
@@ -114,35 +115,43 @@ export interface PageResult {
 
 export type PageAuditContext = Pick<AuditorDeps, "target" | "config" | "runDir">;
 
+type AuditedPage = Pick<PageRecord, "path" | "url">;
+
+async function auditInContext(deps: PageAuditContext, context: BrowserContext, page: AuditedPage, sources: readonly SourceFile[], shotDir: string): Promise<PageResult> {
+  const { target, config } = deps;
+  const { pageLoadMs, fetchMs } = config.timeouts;
+  const tab = await context.newPage();
+  const response = await tab.goto(page.url, { waitUntil: "networkidle", timeout: pageLoadMs });
+  if (!response?.ok()) throw new Error(`HTTP ${response?.status() ?? "no response"}`);
+  const a11y = await runAxe(tab);
+  const shotRel = join(shotDir, `${pathSlug(page.path)}.png`);
+  await mkdir(join(deps.runDir, shotDir), { recursive: true });
+  await tab.screenshot({ path: join(deps.runDir, shotRel), fullPage: true, timeout: pageLoadMs });
+  const rendered = await tab.content();
+  const raw = await fetch(page.url, { signal: AbortSignal.timeout(fetchMs) }).then((r) => r.text());
+  const seo = checkPageSeo({ raw, rendered }, target.rendering);
+  const head = headFile(target.folder);
+  const a11yGuess = (f: Finding): SourceGuess | null => rankFiles(tokensFor(f.selector, f.snippet), sources);
+  return {
+    record: { title: seo.title, screenshot: shotRel, a11yScore: scoreFindings(a11y), seoScore: scoreFindings(seo.findings), error: null },
+    candidates: [...toCandidates(target, page.path, "a11y", a11y, a11yGuess), ...toCandidates(target, page.path, "seo", seo.findings, () => head)],
+  };
+}
+
 /** `shotDir` lets a re-audit keep its own screenshots instead of overwriting the originals. */
 export async function auditPage(
   deps: PageAuditContext,
   browser: Browser,
-  page: Pick<PageRecord, "path" | "url">,
+  page: AuditedPage,
   sources: readonly SourceFile[],
   shotDir = join("screenshots", deps.target.name),
 ): Promise<PageResult> {
-  const { target, config } = deps;
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const { browserMs, pageAuditMs } = deps.config.timeouts;
+  const context = await withTimeout(browser.newContext({ viewport: { width: 1280, height: 800 } }), browserMs, "opening a browser context");
   try {
-    const tab = await context.newPage();
-    const response = await tab.goto(page.url, { waitUntil: "networkidle", timeout: config.timeouts.pageLoadMs });
-    if (!response?.ok()) throw new Error(`HTTP ${response?.status() ?? "no response"}`);
-    const a11y = await runAxe(tab);
-    const shotRel = join(shotDir, `${pathSlug(page.path)}.png`);
-    await mkdir(join(deps.runDir, shotDir), { recursive: true });
-    await tab.screenshot({ path: join(deps.runDir, shotRel), fullPage: true });
-    const rendered = await tab.content();
-    const raw = await fetch(page.url, { signal: AbortSignal.timeout(15_000) }).then((r) => r.text());
-    const seo = checkPageSeo({ raw, rendered }, target.rendering);
-    const head = headFile(target.folder);
-    const a11yGuess = (f: Finding): SourceGuess | null => rankFiles(tokensFor(f.selector, f.snippet), sources);
-    return {
-      record: { title: seo.title, screenshot: shotRel, a11yScore: scoreFindings(a11y), seoScore: scoreFindings(seo.findings), error: null },
-      candidates: [...toCandidates(target, page.path, "a11y", a11y, a11yGuess), ...toCandidates(target, page.path, "seo", seo.findings, () => head)],
-    };
+    return await withTimeout(auditInContext(deps, context, page, sources, shotDir), pageAuditMs, `the audit of ${page.path}`);
   } finally {
-    await context.close();
+    await settleWithin(context.close(), browserMs);
   }
 }
 

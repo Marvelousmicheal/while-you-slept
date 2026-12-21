@@ -49,6 +49,7 @@ function node(script: string): string {
   return `"${process.execPath}" -e "${script}"`;
 }
 
+const SITE_TIMEOUTS = { serveReadyMs: 10_000, fetchMs: 5_000, serverStopMs: 5_000 };
 const THIRTY_LINES = "for (let i = 1; i <= 30; i++) console.log('line ' + i);";
 const lastTwenty = Array.from({ length: 20 }, (_, i) => `line ${i + 11}`);
 
@@ -91,7 +92,7 @@ describe("server output", () => {
     const port = await freePort();
     const command = node(`${THIRTY_LINES} require('http').createServer((q, r) => r.end('ok')).listen(${port})`);
     const s = await setup({ port, baseUrl: `http://localhost:${port}`, serve: { kind: "command", command } });
-    const site = await startSite(s.shared.target, 10_000, s.shared.log, s.shared.output);
+    const site = await startSite(s.shared.target, SITE_TIMEOUTS, s.shared.log, s.shared.output);
     await site.stop();
     expect(s.events().map((e) => e.event)).toEqual(["server.started", "server.stopped"]);
     expect(s.output()).toContain("line 1\n");
@@ -101,7 +102,7 @@ describe("server output", () => {
   it("puts the last 20 lines in the log when the server never becomes ready", async () => {
     const port = await freePort();
     const s = await setup({ port, baseUrl: `http://localhost:${port}`, serve: { kind: "command", command: node(`${THIRTY_LINES} process.exitCode = 3;`) } });
-    await expect(startSite(s.shared.target, 10_000, s.shared.log, s.shared.output)).rejects.toThrow(/exited with code 3/);
+    await expect(startSite(s.shared.target, SITE_TIMEOUTS, s.shared.log, s.shared.output)).rejects.toThrow(/exited with code 3/);
     expect(s.events().map((e) => e.event)).toEqual(["server.started", "server.not_ready"]);
     expect(s.events()[1]?.output).toEqual(lastTwenty);
   });

@@ -98,7 +98,7 @@ async function discoverPages(deps: ScoutDeps, baseUrl: string): Promise<PageReco
   const { target, config, log } = deps;
   let fromSitemap: string[] = [];
   try {
-    const response = await fetch(new URL("/sitemap.xml", baseUrl), { signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(new URL("/sitemap.xml", baseUrl), { signal: AbortSignal.timeout(config.timeouts.fetchMs) });
     const type = response.headers.get("content-type") ?? "";
     if (response.ok && /xml/.test(type)) {
       const sitemap = parseSitemap(await response.text());
@@ -110,7 +110,7 @@ async function discoverPages(deps: ScoutDeps, baseUrl: string): Promise<PageReco
   }
   let fromCrawl: string[] = [];
   if (fromSitemap.length === 0) {
-    fromCrawl = await crawlSite(await deps.browser(), baseUrl, target.seedPages, config.pageCap, config.timeouts.pageLoadMs);
+    fromCrawl = await crawlSite(await deps.browser(), baseUrl, target.seedPages, config.pageCap, config.timeouts);
     log.info("crawl.done", { message: `${fromCrawl.length} pages` });
   }
   const paths = mergePageLists(target.seedPages, [...fromSitemap, ...fromCrawl], config.pageCap);

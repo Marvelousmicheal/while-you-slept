@@ -1,5 +1,9 @@
 import { CommandSubagentRunner, LocalSandbox, createShellSubagentProfile } from "@future-agi/omega-core";
+import { withTimeout } from "../../util/timeout.js";
 import type { FixerCommand } from "./command.js";
+
+/** Omega stops Tirion at its timeout; this only ends the wait if Omega itself never answers. */
+const RUNNER_SLACK_MS = 60_000;
 
 export interface SubagentOutcome {
   status: "succeeded" | "failed" | "timed_out" | "cancelled";
@@ -38,7 +42,7 @@ export const runTirionSubagent: TirionRunner = async (command, options) => {
     cwd: options.cwd,
     timeoutMs: options.timeoutMs,
   });
-  const result = await new CommandSubagentRunner({ defaultTimeoutMs: options.timeoutMs }).run({
+  const run = new CommandSubagentRunner({ defaultTimeoutMs: options.timeoutMs }).run({
     task: options.task,
     profile,
     sandbox,
@@ -47,5 +51,6 @@ export const runTirionSubagent: TirionRunner = async (command, options) => {
     onStdoutChunk: options.onOutput,
     onStderrChunk: options.onOutput,
   });
+  const result = await withTimeout(run, options.timeoutMs + RUNNER_SLACK_MS, "the Tirion runner");
   return { status: result.status, exitCode: result.exitCode, output: `${result.stdout}\n${result.stderr}`, durationMs: result.durationMs };
 };

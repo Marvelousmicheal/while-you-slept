@@ -14,6 +14,13 @@ const config: CrewConfigInput = {
     pageLoadMs: 45_000,
     stepMs: 90 * 60_000,
     fixStepMs: 6 * 60 * 60_000,
+    pageAuditMs: 4 * 60_000,
+    browserMs: 60_000,
+    fetchMs: 15_000,
+    serverStopMs: 10_000,
+    gitMs: 2 * 60_000,
+    gitNetworkMs: 5 * 60_000,
+    ghMs: 2 * 60_000,
   },
   // For the overnight run, switch to an Anthropic API key profile in Tirion (or set CREW_FIXER_PROFILE).
   fixer: {
@@ -25,6 +32,7 @@ const config: CrewConfigInput = {
   gatekeeper: {
     sonarTimeoutMs: 15 * 60_000,
     sonarPollMs: 20_000,
+    sonarRequestMs: 30_000,
     testMs: 10 * 60_000,
   },
   fixScope: {

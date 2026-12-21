@@ -10,6 +10,7 @@ export interface SonarPollOptions {
   pullRequest: number;
   timeoutMs: number;
   pollMs: number;
+  requestMs: number;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -63,7 +64,7 @@ export async function pollSonar(options: SonarPollOptions): Promise<Omit<SonarRe
   let last = "no answer";
   while (clock() < deadline) {
     try {
-      const response = await doFetch(url, { headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(30_000) });
+      const response = await doFetch(url, { headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(options.requestMs) });
       const poll = await readStatus(response);
       if (poll.done) return poll.result;
       last = poll.why;

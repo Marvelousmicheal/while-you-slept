@@ -8,8 +8,8 @@ export interface Git {
   cwd: string;
 }
 
-function git(repo: Git, args: readonly string[], timeoutMs?: number): Promise<string> {
-  return mustRun(repo.run, "git", args, { cwd: repo.cwd, timeoutMs });
+function git(repo: Git, args: readonly string[]): Promise<string> {
+  return mustRun(repo.run, "git", args, { cwd: repo.cwd });
 }
 
 /** Safety rule: the crew only ever writes to its own fix branches, never to `main`. */
@@ -99,7 +99,7 @@ export async function stashChanges(repo: Git, message: string): Promise<boolean>
 }
 
 export async function remoteBranchSha(repo: Git, branch: string): Promise<string | null> {
-  const out = await git(repo, ["ls-remote", "--heads", "origin", `refs/heads/${branch}`], 60_000);
+  const out = await git(repo, ["ls-remote", "--heads", "origin", `refs/heads/${branch}`]);
   return out.split(/\s+/)[0] || null;
 }
 
@@ -128,5 +128,5 @@ export async function createBranchAt(repo: Git, branch: string, ref: string): Pr
 
 export async function pushBranch(repo: Git, branch: string): Promise<void> {
   assertFixBranch(branch);
-  await git(repo, ["push", "--force-with-lease", "origin", `${branch}:${branch}`], 5 * 60_000);
+  await git(repo, ["push", "--force-with-lease", "origin", `${branch}:${branch}`]);
 }

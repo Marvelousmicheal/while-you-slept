@@ -52,6 +52,14 @@ export const timeoutsSchema = z.object({
   pageLoadMs: z.number().int().positive(),
   stepMs: z.number().int().positive(),
   fixStepMs: z.number().int().positive().default(6 * 60 * 60_000),
+  /** Everything done to one page: loading it, axe-core, the screenshot and the SEO checks. */
+  pageAuditMs: z.number().int().positive().default(4 * 60_000),
+  browserMs: z.number().int().positive().default(60_000),
+  fetchMs: z.number().int().positive().default(15_000),
+  serverStopMs: z.number().int().positive().default(10_000),
+  gitMs: z.number().int().positive().default(2 * 60_000),
+  gitNetworkMs: z.number().int().positive().default(5 * 60_000),
+  ghMs: z.number().int().positive().default(2 * 60_000),
 });
 
 export const DEFAULT_FIXER = {
@@ -71,6 +79,7 @@ export const fixerSchema = z.object({
 export const gatekeeperSchema = z.object({
   sonarTimeoutMs: z.number().int().positive().default(15 * 60_000),
   sonarPollMs: z.number().int().positive().default(20_000),
+  sonarRequestMs: z.number().int().positive().default(30_000),
   testMs: z.number().int().positive().default(10 * 60_000),
 });
 
@@ -90,6 +99,7 @@ export const crewConfigSchema = z.object({
 
 export type ServeConfig = z.infer<typeof serveSchema>;
 export type TargetConfig = z.infer<typeof targetSchema>;
+export type Timeouts = z.infer<typeof timeoutsSchema>;
 export type FixerConfig = z.infer<typeof fixerSchema>;
 export type FixScopeInput = z.infer<typeof fixScopeSchema>;
 export type Rendering = (typeof RENDERING_MODES)[number];

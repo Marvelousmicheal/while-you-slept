@@ -21,7 +21,7 @@ import { runReporter, writeReport } from "../agents/reporter/index.js";
 import { startSite, type RunningSite } from "../agents/scout/server.js";
 import { runScout } from "../agents/scout/index.js";
 import { selectTargets } from "../config/load.js";
-import type { CrewConfig, TargetConfig } from "../config/schema.js";
+import type { CrewConfig, TargetConfig, Timeouts } from "../config/schema.js";
 import { findResumePoint, resumeMessage } from "../ledger/resume.js";
 import type { TurnWorkflow } from "../ledger/schema.js";
 import { LedgerStore } from "../ledger/store.js";
@@ -30,7 +30,8 @@ import { Logger } from "../log/logger.js";
 import { OutputFile } from "../log/outputFile.js";
 import { writeFileAtomic } from "../util/atomicWrite.js";
 import { runCommand } from "../util/exec.js";
-import { runFile } from "../util/runFile.js";
+import { fileRunner } from "../util/runFile.js";
+import { settleWithin } from "../util/timeout.js";
 import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./crewWorkflow.js";
 import { runRounds, turnFolder, turnRunId, type Turn, type TurnOutcome } from "./rounds.js";
 import { chooseRunId, runPaths, type RunPaths } from "./runDir.js";
@@ -67,13 +68,13 @@ class TargetResources {
 
   constructor(
     private readonly target: TargetConfig,
-    private readonly readyMs: number,
+    private readonly timeouts: Timeouts,
     private readonly log: Logger,
     private readonly output: OutputFile,
   ) {}
 
   async baseUrl(): Promise<string> {
-    this.site ??= startSite(this.target, this.readyMs, this.log, this.output);
+    this.site ??= startSite(this.target, this.timeouts, this.log, this.output);
     return (await this.site).baseUrl;
   }
 
@@ -86,7 +87,7 @@ class TargetResources {
   }
 
   browser(): Promise<Browser> {
-    this.chromium ??= chromium.launch({ headless: true });
+    this.chromium ??= chromium.launch({ headless: true, timeout: this.timeouts.browserMs });
     return this.chromium;
   }
 
@@ -94,7 +95,7 @@ class TargetResources {
     const [site, browser] = [this.site, this.chromium];
     this.site = undefined;
     this.chromium = undefined;
-    await Promise.allSettled([site?.then((s) => s.stop()), browser?.then((b) => b.close())]);
+    await Promise.allSettled([site?.then((s) => s.stop()), browser?.then((b) => settleWithin(b.close(), this.timeouts.browserMs))]);
   }
 }
 
@@ -118,7 +119,7 @@ function fixerDeps(ctx: RunContext, target: TargetConfig): FixerDeps {
     ledger: ctx.ledger,
     log: ctx.log.child({ agent: "fixer", target: target.name }),
     runDir: ctx.paths.dir,
-    run: runFile,
+    run: fileRunner(ctx.config.timeouts),
     tirion: runTirionSubagent,
   };
 }
@@ -138,16 +139,16 @@ function gatekeeperDeps(ctx: RunContext, target: TargetConfig, resources: Target
     target,
     ledger: ctx.ledger,
     log,
-    run: runFile,
+    run: fileRunner(ctx.config.timeouts),
     noPr: ctx.options.noPr,
     checks: realChecks({
-      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: runFile, exec: runCommand, output: targetOutput(ctx, target),
+      config: ctx.config, target, ledger: ctx.ledger, log, runDir: ctx.paths.dir, run: fileRunner(ctx.config.timeouts), exec: runCommand, output: targetOutput(ctx, target),
       restartSite: () => resources.restartSite(),
       browser: () => resources.browser(),
     }),
     refix: (group, reason) => fixGroup(fixerDeps(ctx, target), group, reason),
     sonar: (pullRequest) =>
-      pollSonar({ token: process.env.SONAR_TOKEN, projectKey: target.sonarProjectKey, pullRequest, timeoutMs: gatekeeper.sonarTimeoutMs, pollMs: gatekeeper.sonarPollMs }),
+      pollSonar({ token: process.env.SONAR_TOKEN, projectKey: target.sonarProjectKey, pullRequest, timeoutMs: gatekeeper.sonarTimeoutMs, pollMs: gatekeeper.sonarPollMs, requestMs: gatekeeper.sonarRequestMs }),
   };
 }
 
@@ -157,7 +158,7 @@ function roles(ctx: RunContext, target: TargetConfig, resources: TargetResources
     target,
     ledger: ctx.ledger,
     log: ctx.log.child({ agent, target: target.name }),
-    run: runFile,
+    run: fileRunner(ctx.config.timeouts),
     exec: runCommand,
     output: targetOutput(ctx, target),
     ensureSite: () => resources.baseUrl(),
@@ -248,7 +249,7 @@ async function runTurnWorkflow(ctx: RunContext, target: TargetConfig, turn: Turn
 async function runTurn(ctx: RunContext, target: TargetConfig, turn: Turn): Promise<TurnOutcome> {
   const state: TurnState = { maxFixes: turn.maxFixes, fixesUsed: 0, usageLimited: false };
   const log = ctx.log.child({ agent: "scout", target: target.name });
-  const resources = new TargetResources(target, ctx.config.timeouts.serveReadyMs, log, targetOutput(ctx, target));
+  const resources = new TargetResources(target, ctx.config.timeouts, log, targetOutput(ctx, target));
   const detach = onInterrupt(ctx.log, () => resources.close());
   try {
     await runTurnWorkflow(ctx, target, turn, roles(ctx, target, resources, state));

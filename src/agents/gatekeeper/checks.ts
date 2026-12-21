@@ -71,7 +71,7 @@ async function reaudit(ctx: CheckContext, baseUrl: string, pages: readonly strin
   const { target } = ctx;
   const result: ReauditResult = { found: [], errors: [], scores: {} };
   const candidates: IssueCandidate[] = [];
-  if (pages.some((p) => (SITE_FILE_PAGES as readonly string[]).includes(p))) candidates.push(...siteCandidates(target, await checkSiteFiles(baseUrl)));
+  if (pages.some((p) => (SITE_FILE_PAGES as readonly string[]).includes(p))) candidates.push(...siteCandidates(target, await checkSiteFiles(baseUrl, ctx.config.timeouts.fetchMs)));
   const webPages = pages.filter((p) => !(SITE_FILE_PAGES as readonly string[]).includes(p));
   const sources = readSourceFiles(target.folder, target.sourceDirs);
   const browser = await ctx.browser();
