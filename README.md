@@ -104,7 +104,7 @@ pnpm crew watch                    # newest run in runs/, on http://127.0.0.1:42
 pnpm crew watch --port 4300 --run 2026-12-17
 ```
 
-This starts a small read-only dashboard on 127.0.0.1. It shows headline numbers, a night timeline of stage changes, resumes and handoffs, the run's progress per target, a problem board whose cards move between states as the ledger changes, the live activity log (resumes and Omega handoffs highlighted), screenshots and the morning report rendered as a styled page at `/report`. Updates arrive over Server-Sent Events as `runs/<date>/ledger.json`, `log.jsonl` and `screenshots/` change. The dashboard never writes to the run folder, so you can leave it open while the crew works.
+This starts a small read-only dashboard on 127.0.0.1: tonight's numbers, a timeline of progress, resumes and pauses, each site's stages and scores, a problem board whose cards move from Found to PR opened, the night told as one plain sentence per event (with the raw log behind a switch), screenshots, and the morning report at `/report`. Updates arrive over Server-Sent Events as `runs/<date>/ledger.json`, `log.jsonl` and `screenshots/` change. The dashboard never writes to the run folder, so you can leave it open while the crew works.
 
 ## Built with
 
