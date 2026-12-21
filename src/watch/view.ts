@@ -26,7 +26,7 @@ export interface TargetStep {
 
 export type RunStatus = "live" | "waiting" | "idle" | "finished";
 export const LIVE_WINDOW_MS = 60_000;
-/** A waiting crew logs only its heartbeat, so it counts as alive until one is a minute late. */
+/** A crew that waits or keeps watch logs only its heartbeat, so it counts as alive until one is a minute late. */
 export const WAITING_WINDOW_MS = WAIT_HEARTBEAT_MS + LIVE_WINDOW_MS;
 
 export interface Activity {
@@ -145,7 +145,8 @@ export function runStatus(ledger: Ledger | undefined, activity: Activity): { sta
   const { logUpdatedAt, now } = activity;
   const quietMs = logUpdatedAt === null ? Infinity : now - Date.parse(logUpdatedAt);
   if (ledger?.usageLimit?.waitingUntil && quietMs < WAITING_WINDOW_MS) return { status: "waiting", finishedAt: null };
-  if (quietMs < LIVE_WINDOW_MS) return { status: "live", finishedAt: null };
+  const onWatch = ledger?.watch?.endedAt === null;
+  if (quietMs < (onWatch ? WAITING_WINDOW_MS : LIVE_WINDOW_MS)) return { status: "live", finishedAt: null };
   const records = Object.values(ledger?.targets ?? {});
   if (records.length > 0 && records.every((r) => r.stage === "done")) {
     return { status: "finished", finishedAt: latest(records.map((r) => r.finishedAt)) ?? logUpdatedAt };

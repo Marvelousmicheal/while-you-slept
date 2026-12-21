@@ -44,10 +44,12 @@ export function isRawEntryShown({ agent, bookkeeping }, agentFilter) {
   return !bookkeeping && (agentFilter === "" || agentFilter === agent);
 }
 
-/** Folds a repeating story row (pages audited, a pause heartbeat) into the row above it when both are of that kind on the same site. */
+const REPEATING_KINDS = new Set(["pages", "pause", "watch"]);
+
+/** Folds a repeating story row (pages audited, a pause or watch heartbeat) into the row above it when both are of that kind on the same site. */
 export function foldsInto(previous, entry) {
   const kind = entry.story?.kind;
-  return previous !== null && (kind === "pages" || kind === "pause") && previous.kind === kind && previous.target === entry.target;
+  return previous !== null && REPEATING_KINDS.has(kind) && previous.kind === kind && previous.target === entry.target;
 }
 
 export function pagesText(count) {

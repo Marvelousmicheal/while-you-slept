@@ -98,6 +98,7 @@ describe("activity", () => {
     expect(foldsInto({ kind: "plain", target: "a" }, pages("a"))).toBe(false);
     expect(foldsInto(null, pages("a"))).toBe(false);
     expect(foldsInto({ kind: "pause", target: null }, { target: null, story: { text: "Paused", kind: "pause", url: null } })).toBe(true);
+    expect(foldsInto({ kind: "watch", target: null }, { target: null, story: { text: "Keeping watch", kind: "watch", url: null } })).toBe(true);
     expect([1, 10].map((n) => pagesText(n))).toEqual(["Audited 1 page", "Audited 10 pages"]);
   });
 

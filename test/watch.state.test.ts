@@ -95,6 +95,19 @@ describe("log lines", () => {
     expect(parseLogLine(logLine("fixer.pr_exists", { message: `${branch}: https://github.com/o/r/pull/1 is open` }))?.branch).toBe(branch);
   });
 
+  it("tells the watch until the end of the night in plain sentences", () => {
+    const say = (event: string, message = "", fields: Record<string, unknown> = {}) => storyOf(event, message, "info", fields)?.text;
+    expect(say("patrol.started", "keeping watch until 06:30")).toBe("Keeping watch until 06:30");
+    expect(say("patrol.resumed", "keeping watch until 06:30")).toBe("Still keeping watch until 06:30");
+    expect(storyOf("patrol.waiting", "next check at 03:30", "info")).toEqual({ text: "Keeping watch, next check at 03:30", kind: "watch", url: null });
+    expect(say("patrol.prs", "", { open: 4, merged: 0, closed: 0, unknown: 0 })).toBe("Checked 4 pull requests: all still open");
+    expect(say("patrol.prs", "", { open: 1, merged: 0, closed: 0, unknown: 0 })).toBe("Checked 1 pull request: still open");
+    expect(say("patrol.prs", "", { open: 2, merged: 1, closed: 0, unknown: 1 })).toBe("Checked 4 pull requests: 2 open, 1 merged, 1 could not be checked");
+    expect(say("patrol.prs", "", { open: 0, merged: 0, closed: 0, unknown: 0 })).toBe("No pull requests to check yet");
+    expect(say("patrol.unchanged", "", { target: "confs.tech" })).toBe("Main has not changed on confs.tech");
+    expect(say("patrol.main_moved", "", { target: "thesvg" })).toBe("Main moved on thesvg, auditing again");
+  });
+
   it("keeps the crew's plumbing out of the story, but never an error", () => {
     for (const event of ["run.programs", "run.keep_awake", "run.lock_taken_over", "round.start", "turn.start", "server.started", "omega.resume", "omega.handoff", "gate.done"]) {
       expect(storyOf(event, "pid 9958 /Users/me/bin/tirion", "info"), event).toBeNull();
@@ -240,6 +253,14 @@ describe("dashboard view", () => {
     expect(viewAfter(0, over)).toEqual({ status: "live", waitingForResetAt: null });
   });
 
+  it("stays live between the heartbeats of the watch, even when every target is done", () => {
+    const ledger = sampleLedger();
+    Object.assign(ledger.targets.site!, { stage: "done", finishedAt: NOW });
+    ledger.watch = { since: NOW, until: NOW, endedAt: null, nextPrCheckAt: NOW, nextMainCheckAt: NOW, prChecks: 0, mainChecks: 0, findings: [] };
+    const statusAfter = (minutes: number) => runStatus(ledger, { logUpdatedAt: NOW, now: Date.parse(NOW) + minutes * 60_000 }).status;
+    expect([5, 10, 12].map((minutes) => statusAfter(minutes))).toEqual(["live", "live", "finished"]);
+  });
+
   it("gives the time of the last event once the run is no longer live", () => {
     const ledger = sampleLedger();
     const lastLogAt = "2026-12-17T22:02:17.000Z";
@@ -289,6 +310,8 @@ describe("dashboard view", () => {
     const marker = (event: string, message: string) => timelineMarker(parseLogLine(logLine(event, { message }))!);
     expect(marker("audit.done", "2 a11y")?.label).toBe("Audited");
     expect(marker("run.waiting", "waiting")).toMatchObject({ kind: "pause", label: "Paused for the usage limit" });
+    expect(marker("patrol.started", "keeping watch until 06:30")).toMatchObject({ kind: "stage", target: null, label: "Keeping watch until 06:30" });
+    for (const event of ["patrol.waiting", "patrol.resumed", "patrol.prs"]) expect(marker(event, "x"), event).toBeUndefined();
     expect(marker("omega.handoff", "scout finished")).toBeUndefined();
     expect(marker("page.audited", "1/3")).toBeUndefined();
   });

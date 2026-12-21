@@ -1,7 +1,7 @@
 export type LogHighlight = "resume" | "handoff" | null;
 
-/** `pages` and `pause` rows repeat, so the dashboard folds a run of them into one row. */
-export type StoryKind = "plain" | "pages" | "resume" | "pause" | "problem";
+/** `pages`, `pause` and `watch` rows repeat, so the dashboard folds a run of them into one row. */
+export type StoryKind = "plain" | "pages" | "resume" | "pause" | "watch" | "problem";
 
 /** `{fix}` stands for the problem a fix branch works on and `{pr}` for a link to `url`; the page fills both in. */
 export interface Story {
@@ -101,6 +101,25 @@ function gateStory(message: string, fields: Record<string, unknown>): Story {
   return pass ? story("Build, tests and scope checks passed for {fix}") : story(`Checks failed for {fix}: ${result}`, "problem");
 }
 
+function siteOf(fields: Record<string, unknown>): string {
+  return text(fields.target) ?? "a site";
+}
+
+function capitalize(message: string): string {
+  return message.charAt(0).toUpperCase() + message.slice(1);
+}
+
+/** "3 pull requests open, 1 merged, 0 closed" becomes "Checked 4 pull requests: 3 open, 1 merged". */
+function prCheckStory(_message: string, fields: Record<string, unknown>): Story {
+  const labels = [["open", "open"], ["merged", "merged"], ["closed", "closed"], ["unknown", "could not be checked"]] as const;
+  const counts = labels.map(([field, label]) => ({ label, count: Number(fields[field] ?? 0) })).filter(({ count }) => count > 0);
+  const total = counts.reduce((sum, { count }) => sum + count, 0);
+  if (total === 0) return story("No pull requests to check yet");
+  const checked = `Checked ${total} pull request${total === 1 ? "" : "s"}`;
+  if (counts.length > 1 || counts[0]?.label !== "open") return story(`${checked}: ${counts.map(({ label, count }) => `${count} ${label}`).join(", ")}`);
+  return story(`${checked}: ${total === 1 ? "still open" : "all still open"}`);
+}
+
 type StoryRule = (message: string, fields: Record<string, unknown>) => Story | null;
 
 const STORIES: Readonly<Record<string, StoryRule>> = {
@@ -132,6 +151,12 @@ const STORIES: Readonly<Record<string, StoryRule>> = {
   "run.time_up": () => story("Out of time, starting no new work"),
   "run.interrupted": () => story("The crew was stopped", "problem"),
   "round.stalled": () => story("Nothing left it can fix, stopping"),
+  "patrol.started": (m) => story(capitalize(m)),
+  "patrol.resumed": (m) => story(`Still ${m}`),
+  "patrol.waiting": (m) => story(`Keeping watch, ${m}`, "watch"),
+  "patrol.prs": prCheckStory,
+  "patrol.unchanged": (_m, f) => story(`Main has not changed on ${siteOf(f)}`),
+  "patrol.main_moved": (_m, f) => story(`Main moved on ${siteOf(f)}, auditing again`),
   "target.failed": () => story("Gave up on this site for tonight", "problem"),
   "target.low_disk": () => story("Low on disk space, skipping this site", "problem"),
   "report.written": () => story("Wrote the morning report"),
@@ -184,6 +209,8 @@ export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
   const stage = STAGE_EVENTS[entry.event];
   if (stage) return { at: entry.ts, kind: "stage", target: entry.target, label: stage };
   if (entry.event === "run.waiting") return { at: entry.ts, kind: "pause", target: null, label: "Paused for the usage limit" };
+  // Not a pause: pauses next to each other are drawn as one, which would hide the start of the watch.
+  if (entry.event === "patrol.started") return { at: entry.ts, kind: "stage", target: null, label: capitalize(entry.message) };
   return undefined;
 }
 
