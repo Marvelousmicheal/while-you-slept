@@ -33,6 +33,7 @@ export interface Activity {
   logUpdatedAt: string | null;
   now: number;
   lastLogAt?: string | null;
+  finishedAt?: string | null;
   logMarkers?: readonly TimelineMarker[];
 }
 
@@ -141,7 +142,8 @@ function latest(times: readonly (string | null)[]): string | null {
 }
 
 export function runStatus(ledger: Ledger | undefined, activity: Activity): { status: RunStatus; finishedAt: string | null } {
-  if (ledger?.endedAt) return { status: "finished", finishedAt: ledger.endedAt };
+  const endedAt = ledger?.endedAt ?? activity.finishedAt;
+  if (endedAt) return { status: "finished", finishedAt: endedAt };
   const { logUpdatedAt, now } = activity;
   const quietMs = logUpdatedAt === null ? Infinity : now - Date.parse(logUpdatedAt);
   if (ledger?.usageLimit?.waitingUntil && quietMs < WAITING_WINDOW_MS) return { status: "waiting", finishedAt: null };

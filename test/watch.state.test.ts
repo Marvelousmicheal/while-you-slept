@@ -5,7 +5,7 @@ import type { Ledger } from "../src/ledger/schema.js";
 import { newLedger } from "../src/ledger/store.js";
 import { alreadyProposedReason, emptyTargetRecord, upsertIssue } from "../src/ledger/transitions.js";
 import { runPaths } from "../src/run/runDir.js";
-import { completeLines, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText, storyOf, timelineMarker } from "../src/watch/logEntries.js";
+import { completeLines, finishedAt, MAX_MESSAGE_LENGTH, parseLogLine, parseLogText, storyOf, timelineMarker } from "../src/watch/logEntries.js";
 import { ruleTitle } from "../src/watch/ruleTitles.js";
 import { RunReader } from "../src/watch/reader.js";
 import { average, buildTimeline, buildView, parseLedgerText, resumeLabel, runStatus, targetSteps } from "../src/watch/view.js";
@@ -124,6 +124,15 @@ describe("log lines", () => {
     ];
     const sentences = night.map(([event, message]) => storyOf(event, message, "info")?.text ?? "");
     for (const sentence of sentences) expect(sentence).not.toMatch(/omega\.|night-shift\/|runs\/|\bms\b/);
+  });
+
+  it("finds the end of a run, unless a later start or resume reopened it", () => {
+    const at = (event: string, ts: string) => ({ event, ts });
+    const finished = at("run.finished", "2026-12-18T05:00:00.000Z");
+    expect(finishedAt([at("run.started", NOW), finished, at("report.written", NOW)])).toBe(finished.ts);
+    expect(finishedAt([finished, at("run.resumed", NOW)])).toBe(null);
+    expect(finishedAt([at("page.audited", NOW)], finished.ts)).toBe(finished.ts);
+    expect(finishedAt([])).toBe(null);
   });
 
   it("skips torn, foreign and blank lines and shortens long messages", () => {
@@ -397,6 +406,18 @@ describe("RunReader", () => {
     await reader.refresh();
     writeFileSync(paths.log, logLine("new"));
     expect((await reader.refresh()).map((e) => e.event)).toEqual(["new"]);
+  });
+
+  it("shows an old run as finished when only its log says run.finished", async () => {
+    const paths = runFolder();
+    writeFileSync(paths.ledger, JSON.stringify(sampleLedger()));
+    writeFileSync(paths.log, logLine("run.started") + logLine("run.finished"));
+    const reader = new RunReader(paths);
+    await reader.refresh();
+    expect(reader.view(Date.parse(NOW))).toMatchObject({ status: "finished", finishedAt: NOW, endedAt: null });
+    appendFileSync(paths.log, logLine("run.resumed"));
+    await reader.refresh();
+    expect(reader.view(Date.parse(NOW)).status).toBe("live");
   });
 
   it("lists screenshots per target and notices the morning report", async () => {

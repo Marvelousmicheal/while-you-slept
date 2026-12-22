@@ -2,7 +2,7 @@ import { open, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Ledger } from "../ledger/schema.js";
 import type { RunPaths } from "../run/runDir.js";
-import { completeLines, parseLogText, timelineMarker, type LogEntry, type TimelineMarker } from "./logEntries.js";
+import { completeLines, finishedAt, parseLogText, timelineMarker, type LogEntry, type TimelineMarker } from "./logEntries.js";
 import { isImageFile } from "./safePath.js";
 import { buildView, parseLedgerText, type DashboardView, type RunFiles } from "./view.js";
 
@@ -59,6 +59,7 @@ export class RunReader {
   private recentEntries: LogEntry[] = [];
   private markers: TimelineMarker[] = [];
   private lastLogAt: string | null = null;
+  private finishedAt: string | null = null;
   logUpdatedAt: string | null = null;
 
   constructor(
@@ -70,14 +71,15 @@ export class RunReader {
     const [entries] = await Promise.all([this.readNewLogLines(), this.refreshLedger(), this.refreshFiles()]);
     this.recentEntries = [...this.recentEntries, ...entries].slice(-this.keepEntries);
     this.lastLogAt = entries.at(-1)?.ts ?? this.lastLogAt;
+    this.finishedAt = finishedAt(entries, this.finishedAt);
     const markers = entries.map((entry) => timelineMarker(entry)).filter((m): m is TimelineMarker => m !== undefined);
     this.markers = [...this.markers, ...markers].slice(-MAX_MARKERS);
     return entries;
   }
 
   view(now: number = Date.now()): DashboardView {
-    const { logUpdatedAt, lastLogAt, markers: logMarkers } = this;
-    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt, lastLogAt, now, logMarkers });
+    const { logUpdatedAt, lastLogAt, finishedAt, markers: logMarkers } = this;
+    return buildView(this.paths.runId, this.ledger, this.files, { logUpdatedAt, lastLogAt, finishedAt, now, logMarkers });
   }
 
   recent(): LogEntry[] {
@@ -102,6 +104,7 @@ export class RunReader {
       this.logOffset = 0;
       this.recentEntries = [];
       this.markers = [];
+      this.finishedAt = null;
     }
     if (info.size === this.logOffset) return [];
     const length = Math.min(info.size - this.logOffset, MAX_LOG_READ);
