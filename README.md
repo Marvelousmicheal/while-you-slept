@@ -127,7 +127,21 @@ Other AI tools: [Claude Code](https://claude.com/claude-code) helped with planni
 
 ## Status
 
-Phases 1 to 4 are built: scouting and auditing, fixes with Tirion verified by the Gatekeeper, three sites taking turns, and the hardening for a long night. The long dry run is next.
+Phases 1 to 4 are built: scouting and auditing, fixes with Tirion verified by the Gatekeeper, three sites taking turns, and the hardening for a long night. The first full night has run.
+
+## Last night's run
+
+The crew worked unattended for 7 hours 10 minutes, from 21:55 UTC on Dec 21 to 05:05 UTC on Dec 22, without a crash or a restart. Everything is in [`runs/2026-12-21-2/`](runs/2026-12-21-2/): the [morning report](runs/2026-12-21-2/morning-report.md), the ledger and the full log.
+
+- 89 pages audited on 3 sites: 4,317 accessibility and 11 SEO findings, grouped into 112 problems.
+- 25 new pull requests, each after the build, the tests and a re-audit passed: 24 on [theSVG](https://github.com/Marvelousmicheal/thesvg/pulls) and 1 on [confs.tech](https://github.com/Marvelousmicheal/confs.tech/pulls). Three confs.tech fixes already had pull requests from earlier runs, and the crew checked them without running Tirion again.
+- Tirion ran 160 times. It hit the usage limit once and the crew waited 26 minutes for the reset, then carried on.
+
+What went wrong:
+
+- kana-dojo got no pull requests. Its 45 failed attempts were Tirion giving up, kana-dojo's own pre-commit checks rejecting the commit, or its tests failing. Each one was stashed and marked "needs a human".
+- One theSVG fix covering 96 elements failed its re-audit because pages timed out while loading, so it went to "needs a human" instead of a pull request. One theSVG page never loaded during the audit.
+- `SONAR_TOKEN` was not set, so the SonarQube check on the target pull requests was skipped. This repo's own quality gate passes.
 
 ## License
 
