@@ -40,9 +40,10 @@ import { CREW_WORKFLOW_IDS, crewTools, crewWorkflow, type CrewRoles } from "./cr
 import { resolveCrewPrograms } from "./crewPrograms.js";
 import { keepAwake } from "./keepAwake.js";
 import { recoverFromCrash } from "./recover.js";
-import { endWatch, keepWatch } from "./nightWatch.js";
+import { keepWatch } from "./nightWatch.js";
 import { runRounds, turnFolder, turnRunId, type RoundsResult, type Turn, type TurnOutcome } from "./rounds.js";
 import { choosePlugTestRunId, chooseRunId, runPaths, type RunPaths } from "./runDir.js";
+import { isRunUnfinished, markRunEnded } from "./runEnd.js";
 import { acquireRunLock } from "./runLock.js";
 import { resumeWait, waitForReset, type UsageWaitDeps } from "./usageWait.js";
 
@@ -114,15 +115,6 @@ class TargetResources {
     this.site = undefined;
     this.chromium = undefined;
     await Promise.allSettled([site?.then((s) => s.stop()), browser?.then((b) => settleWithin(b.close(), this.timeouts.browserMs))]);
-  }
-}
-
-function isUnfinished(runsDir: string, runId: string): boolean {
-  try {
-    const ledger = JSON.parse(readFileSync(join(runsDir, runId, "ledger.json"), "utf8")) as { endedAt?: unknown };
-    return ledger.endedAt === null || ledger.endedAt === undefined;
-  } catch {
-    return false;
   }
 }
 
@@ -313,11 +305,11 @@ function onInterrupt(log: Logger, cleanup: () => Promise<void>): () => void {
 }
 
 function nextRunId(runsDir: string): string {
-  return chooseRunId(runsDir, (id) => isUnfinished(runsDir, id));
+  return chooseRunId(runsDir, (id) => isRunUnfinished(runsDir, id));
 }
 
 export function plugTestRunId(runsDir: string): string {
-  return choosePlugTestRunId(runsDir, (id) => isUnfinished(runsDir, id));
+  return choosePlugTestRunId(runsDir, (id) => isRunUnfinished(runsDir, id));
 }
 
 async function openRun(start: Omit<RunContext, "ledger">): Promise<RunContext> {
@@ -408,13 +400,7 @@ async function runAllRounds(ctx: RunContext, targets: readonly TargetConfig[]): 
 }
 
 async function finishRun(ctx: RunContext, failures: number): Promise<number> {
-  await endWatch(ctx.ledger, now());
-  const snap = ctx.ledger.snapshot();
-  if (ctx.order.every((name) => snap.targets[name]?.stage === "done")) {
-    await ctx.ledger.update((draft) => {
-      draft.endedAt = now();
-    });
-  }
+  await markRunEnded(ctx.ledger, now());
   await writeReport(ctx.ledger, ctx.order, ctx.paths.report);
   ctx.log.info("run.finished", { message: `report: ${ctx.paths.report}`, failures });
   return failures === 0 ? 0 : 1;

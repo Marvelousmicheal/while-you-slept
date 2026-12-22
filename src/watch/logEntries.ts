@@ -214,6 +214,15 @@ export function timelineMarker(entry: LogEntry): TimelineMarker | undefined {
   return undefined;
 }
 
+const RUN_EVENTS: ReadonlySet<string> = new Set(["run.started", "run.resumed", "run.finished"]);
+
+/** A start or resume after a finish reopens the run, so only the last of these events counts; `before` is kept when none is in `entries`. */
+export function finishedAt(entries: readonly Pick<LogEntry, "ts" | "event">[], before: string | null = null): string | null {
+  const last = entries.findLast((entry) => RUN_EVENTS.has(entry.event));
+  if (!last) return before;
+  return last.event === "run.finished" ? last.ts : null;
+}
+
 export function parseLogText(chunk: string): LogEntry[] {
   return chunk
     .split("\n")
